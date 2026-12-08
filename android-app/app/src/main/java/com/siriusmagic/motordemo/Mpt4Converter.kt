@@ -7,15 +7,14 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileOutputStream
+import java.io.OutputStream
 import java.nio.ByteOrder
 
 /** Decodes any Android-supported audio (MP3, AAC, FLAC...) to PCM and re-encodes it as MPT4.5. */
 object Mpt4Converter {
 
-    fun convert(context: Context, source: Uri, target: File, quality: Int) {
-        val tmp = File(target.parentFile, target.name + ".part")
+    /** Writes the MPT4.5 file to [target]; the caller owns and closes it. */
+    fun convert(context: Context, source: Uri, target: OutputStream, quality: Int) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -30,7 +29,7 @@ object Mpt4Converter {
             codec.configure(inFormat, null, null, 0)
             codec.start()
 
-            BufferedOutputStream(FileOutputStream(tmp)).use { out ->
+            BufferedOutputStream(target).let { out ->
                 val writer = BlockWriter(out, quality)
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
@@ -96,9 +95,7 @@ object Mpt4Converter {
                 }
                 writer.finish()
             }
-            if (!tmp.renameTo(target)) throw IllegalStateException("Could not save ${target.name}")
         } finally {
-            tmp.delete()
             codec?.let { runCatching { it.stop() }; it.release() }
             extractor.release()
         }

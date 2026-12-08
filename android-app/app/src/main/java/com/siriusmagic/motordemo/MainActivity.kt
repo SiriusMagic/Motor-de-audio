@@ -17,8 +17,9 @@ class MainActivity : AppCompatActivity() {
 
     private enum class State { PENDING, CONVERTING, READY, FAILED }
 
-    private class Track(val name: String, val source: Uri, val sourceSize: Long, val mpt: File) {
-        @Volatile var state = if (mpt.exists()) State.READY else State.PENDING
+    /** A song in the folder: its original file (if any) and its .mmpt next to it (once converted). */
+    private class Track(val name: String, val dir: DocumentFile, val source: DocumentFile?, @Volatile var mpt: DocumentFile?) {
+        @Volatile var state = if (mpt != null) State.READY else State.PENDING
     }
 
     private lateinit var playlistView: ListView
@@ -46,7 +47,9 @@ class MainActivity : AppCompatActivity() {
 
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@registerForActivityResult
-        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        contentResolver.takePersistableUriPermission(
+            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
         prefs.edit().putString(PREF_FOLDER, uri.toString()).apply()
         loadFolder(uri)
     }
@@ -90,25 +93,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         val saved = prefs.getString(PREF_FOLDER, null)?.let { Uri.parse(it) }
-        if (saved != null && contentResolver.persistedUriPermissions.any { it.uri == saved && it.isReadPermission }) {
+        File(filesDir, "library").deleteRecursively()
+        if (saved != null && contentResolver.persistedUriPermissions.any {
+                it.uri == saved && it.isReadPermission && it.isWritePermission
+            }) {
             loadFolder(saved)
         } else {
-            statusText.text = "Elige tu carpeta de música. Cada canción se convierte a MPT4.5 al importarla."
+            statusText.text = "Elige tu carpeta de música. Cada canción se convierte a MPT4.5 y se guarda como Nombre.mmpt junto a la original."
         }
     }
-
-    private fun libraryDir(): File = File(filesDir, "library/q$quality").apply { mkdirs() }
 
     private fun loadFolder(treeUri: Uri) {
         folderUri = treeUri
         stop()
         val gen = ++generation
         statusText.text = "Leyendo carpeta..."
-        val lib = libraryDir()
         converterThread.execute {
             val root = DocumentFile.fromTreeUri(this, treeUri)
             val found = mutableListOf<Track>()
-            if (root != null) collectAudio(root, found, lib, depth = 0)
+            if (root != null) collectAudio(root, found, depth = 0)
             found.sortBy { it.name.lowercase() }
             main.post {
                 if (gen != generation) return@post
@@ -122,16 +125,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun collectAudio(dir: DocumentFile, out: MutableList<Track>, lib: File, depth: Int) {
+    private fun collectAudio(dir: DocumentFile, out: MutableList<Track>, depth: Int) {
+        val sources = mutableMapOf<String, DocumentFile>()
+        val converted = mutableMapOf<String, DocumentFile>()
         for (f in dir.listFiles()) {
             val name = f.name ?: continue
-            if (f.isDirectory && depth < 3) {
-                collectAudio(f, out, lib, depth + 1)
-            } else if (f.isFile && name.substringAfterLast('.', "").lowercase() in audioExtensions) {
-                val size = f.length()
-                val key = Integer.toHexString(f.uri.toString().hashCode())
-                out.add(Track(name.substringBeforeLast('.'), f.uri, size, File(lib, "${key}_$size.mpt4")))
+            val ext = name.substringAfterLast('.', "").lowercase()
+            when {
+                f.isDirectory && depth < 3 -> collectAudio(f, out, depth + 1)
+                !f.isFile -> {}
+                name.endsWith(PART_SUFFIX) -> f.delete()
+                ext == MPT_EXT -> converted[name.substringBeforeLast('.')] = f
+                ext in audioExtensions -> sources.putIfAbsent(name.substringBeforeLast('.'), f)
             }
+        }
+        for (base in sources.keys + converted.keys) {
+            out.add(Track(base, dir, sources[base], converted[base]))
         }
     }
 
@@ -148,7 +157,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             t.state = try {
-                Mpt4Converter.convert(this, t.source, t.mpt, quality)
+                t.mpt = convertIntoFolder(t)
                 State.READY
             } catch (e: Exception) {
                 State.FAILED
@@ -157,13 +166,31 @@ class MainActivity : AppCompatActivity() {
         main.post { if (gen == generation) { refreshList(); showSummary() } }
     }
 
+    /** Writes "<name>.mmpt.part" next to the original, then renames it so a half-written file is never picked up. */
+    private fun convertIntoFolder(t: Track): DocumentFile {
+        val source = t.source ?: throw IllegalStateException("No source")
+        val part = t.dir.createFile("application/octet-stream", "${t.name}.$MPT_EXT$PART_SUFFIX")
+            ?: throw IllegalStateException("Cannot create file in folder")
+        try {
+            contentResolver.openOutputStream(part.uri, "w")!!.use { out ->
+                Mpt4Converter.convert(this, source.uri, out, quality)
+            }
+            if (!part.renameTo("${t.name}.$MPT_EXT")) throw IllegalStateException("Cannot rename")
+            return t.dir.findFile("${t.name}.$MPT_EXT") ?: part
+        } catch (e: Exception) {
+            part.delete()
+            throw e
+        }
+    }
+
     private fun showSummary() {
         val ready = playlist.filter { it.state == State.READY }
         val failed = playlist.count { it.state == State.FAILED }
-        val original = ready.sumOf { it.sourceSize }
-        val converted = ready.sumOf { it.mpt.length() }
+        val withSource = ready.filter { it.source != null }
+        val original = withSource.sumOf { it.source!!.length() }
+        val converted = withSource.sumOf { it.mpt?.length() ?: 0 }
         statusText.text = buildString {
-            append("${ready.size} canciones en MPT4.5 · ${mb(original)} → ${mb(converted)}")
+            append("${ready.size} canciones .$MPT_EXT guardadas en la carpeta · ${mb(original)} → ${mb(converted)}")
             if (failed > 0) append(" · $failed no se pudieron convertir")
         }
     }
@@ -208,7 +235,8 @@ class MainActivity : AppCompatActivity() {
         currentTrack = index
         try {
             player = Mpt4Player(
-                track.mpt,
+                this,
+                track.mpt!!.uri,
                 onComplete = { main.post { next() } },
                 onError = { msg -> main.post { statusText.text = "Error al reproducir: $msg" } },
             ).also { it.start() }
@@ -271,5 +299,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREF_FOLDER = "music_folder_uri"
         private const val PREF_QUALITY = "quality"
+        private const val MPT_EXT = "mmpt"
+        private const val PART_SUFFIX = ".part"
     }
 }
