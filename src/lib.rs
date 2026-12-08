@@ -12,6 +12,9 @@ pub mod streaming;
 pub mod performance;
 pub mod utils;
 
+#[cfg(target_os = "android")]
+pub mod android;
+
 pub use codec::{Encoder, Decoder};
 pub use format::MptFile;
 pub use audio::AudioBuffer;
