@@ -14,12 +14,16 @@ pub mod performance;
 pub mod utils;
 pub mod errors;
 pub mod search;
+pub mod api;
+pub mod transport;
 
 #[cfg(feature = "android")]
 pub mod android;
 
 pub use format::mmpt2::*;
 pub use errors::{Error, Result};
+pub use api::channels::{AudioEngine, AudioController};
+pub use api::{AudioCommand, AudioResponse, TransportMode};
 
 /// Audio sample type (32-bit floating point)
 pub type Sample = f32;
