@@ -1,6 +1,11 @@
 //! Acceso a módulos dentro de archivo MMPT2 (via offsets en header)
 
+pub mod indexer;
+pub mod engine;
+
 use crate::format::LyricLine;
+pub use indexer::LyricsIndex;
+pub use engine::{SearchEngine, SearchResult as IndexedSearchResult};
 
 /// Resultado de acceso a lyrics
 #[derive(Debug, Clone)]
