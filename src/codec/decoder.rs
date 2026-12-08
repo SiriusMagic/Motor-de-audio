@@ -222,8 +222,96 @@ impl Decoder {
             .collect()
     }
 
-    fn decode_eco(&mut self, _bitstream: &[u8]) -> Vec<Sample> {
-        Vec::new()
+    fn decode_eco(&mut self, bitstream: &[u8]) -> Vec<Sample> {
+        if bitstream.len() < 9 {
+            return Vec::new();
+        }
+
+        let sample_count =
+            u32::from_le_bytes([bitstream[4], bitstream[5], bitstream[6], bitstream[7]]) as usize;
+
+        let downsample_factor = bitstream[8];
+        let mut pos = 9;
+        let mut output = Vec::new();
+
+        // Decode subframes
+        while pos < bitstream.len() && output.len() < sample_count {
+            if pos + 2 >= bitstream.len() {
+                break;
+            }
+
+            // Read prediction method
+            let method_byte = bitstream[pos];
+            pos += 1;
+
+            let method = match method_byte {
+                0 => PredictionMethod::None,
+                1 => PredictionMethod::Previous,
+                2 => PredictionMethod::Linear,
+                3 => PredictionMethod::Quadratic,
+                _ => break,
+            };
+
+            self.predictor.set_method(method);
+            self.predictor.reset();
+
+            // Read number of samples
+            if pos + 2 > bitstream.len() {
+                break;
+            }
+            let subframe_samples =
+                u16::from_le_bytes([bitstream[pos], bitstream[pos + 1]]) as usize;
+            pos += 2;
+
+            // Read Rice parameter
+            if pos >= bitstream.len() {
+                break;
+            }
+            let k = bitstream[pos];
+            pos += 1;
+
+            // Read subframe data size
+            if pos + 2 > bitstream.len() {
+                break;
+            }
+            let frame_size =
+                u16::from_le_bytes([bitstream[pos], bitstream[pos + 1]]) as usize;
+            pos += 2;
+
+            if pos + frame_size > bitstream.len() {
+                break;
+            }
+
+            let frame_data = &bitstream[pos..pos + frame_size];
+            pos += frame_size;
+
+            let rice = RiceParam::new(k);
+            let mut entropy_decoder = EntropyDecoder::new(frame_data, rice);
+
+            // Decode residuals
+            for _ in 0..subframe_samples {
+                if let Some(encoded_residual) = entropy_decoder.decode() {
+                    let residual = LinearPredictor::decode_residual(encoded_residual);
+                    let predicted = self.predictor.predict();
+                    let sample = predicted + residual;
+
+                    self.predictor.update(sample);
+                    output.push(sample);
+                } else {
+                    break;
+                }
+            }
+        }
+
+        // Upsample back to original sample rate
+        let upsampled = crate::codec::eco::EcoBatteryQuantizer::upsample(&output, downsample_factor);
+
+        // Convert i32 back to f32
+        upsampled
+            .into_iter()
+            .take(sample_count)
+            .map(|s| s as f32 / 32768.0)
+            .collect()
     }
 
     /// Get current configuration

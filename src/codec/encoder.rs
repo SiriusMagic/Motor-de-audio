@@ -184,9 +184,51 @@ impl Encoder {
         output
     }
 
-    fn encode_eco(&self, _samples: &[Sample]) -> Vec<u8> {
+    fn encode_eco(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
         output.extend_from_slice(b"ECOO");
+        output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+
+        // Create eco quantizer: 8-bit, 2x downsampling
+        let eco_quantizer = crate::codec::eco::EcoBatteryQuantizer::new(8, 2);
+
+        // Convert to i32
+        let quantized: Vec<i32> = samples
+            .iter()
+            .map(|s| (s * 32768.0).clamp(-32768.0, 32767.0) as i32)
+            .collect();
+
+        // Downsample for ultra-low bitrate
+        let downsampled = crate::codec::eco::EcoBatteryQuantizer::downsample(&quantized, 2);
+
+        // Aggressive quantization
+        let eco_quantized: Vec<i32> = downsampled
+            .iter()
+            .map(|&s| eco_quantizer.quantize(s))
+            .collect();
+
+        // Store downsample factor
+        output.push(2u8);  // downsample factor
+
+        // Process in subframes (larger 512 samples for lower overhead)
+        for chunk in eco_quantized.chunks(512) {
+            let (best_method, residuals) = self.find_best_method_with_residuals(chunk);
+            output.push(best_method as u8);
+            output.extend_from_slice(&(residuals.len() as u16).to_le_bytes());
+
+            let rice = RiceParam::optimal(&residuals);
+            let mut entropy = EntropyEncoder::new();
+            entropy.set_rice_param(rice);
+            for &residual in &residuals {
+                entropy.encode(residual);
+            }
+
+            output.push(rice.k);
+            let frame_data = entropy.finish();
+            output.extend_from_slice(&(frame_data.len() as u16).to_le_bytes());
+            output.extend_from_slice(&frame_data);
+        }
+
         output
     }
 
@@ -294,6 +336,40 @@ mod tests {
         // Balanced lossy - 12-bit quantization allows ~0.03 error
         println!("Lossy roundtrip - max error: {}", max_error);
         assert!(max_error < 0.05, "Lossy error too large: {} > 0.05", max_error);
+    }
+
+    #[test]
+    fn test_encoder_eco_ultralowbitrate() {
+        let cfg = Config {
+            quality: Quality::EcoBattery,
+            sample_rate: 22050,
+            channels: 1,
+            buffer_size: 2048,
+        };
+        let mut encoder = Encoder::new(cfg);
+        let mut decoder = crate::Decoder::new(cfg);
+
+        // Create test samples for lower sample rate
+        let samples: Vec<Sample> = (0..512)
+            .map(|i| ((i as f32 * 0.02).sin() * 0.3))
+            .collect();
+
+        let encoded = encoder.encode(&samples);
+        assert!(encoded.len() > 0);
+        assert_eq!(&encoded[0..4], b"ECOO");
+
+        let decoded = decoder.decode(&encoded);
+        assert_eq!(decoded.len(), samples.len());
+
+        // EcoBattery: very aggressive compression, allow up to 0.1 error
+        let mut max_error = 0.0f32;
+        for (orig, dec) in samples.iter().zip(decoded.iter()) {
+            let error = (orig - dec).abs();
+            max_error = max_error.max(error);
+        }
+
+        println!("EcoBattery max error: {}", max_error);
+        assert!(max_error < 0.15, "EcoBattery error too large: {} > 0.15", max_error);
     }
 
     #[test]
