@@ -13,8 +13,9 @@ pub mod performance;
 pub mod utils;
 pub mod error;
 pub mod converter;
+pub mod mpt4;
 
-#[cfg(target_os = "android")]
+#[cfg(feature = "android")]
 pub mod android;
 
 pub use codec::{Encoder, Decoder};

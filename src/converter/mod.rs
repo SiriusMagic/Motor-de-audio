@@ -1,5 +1,5 @@
 use crate::codec::Encoder;
-use crate::{Config, Quality};
+use crate::Config;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;

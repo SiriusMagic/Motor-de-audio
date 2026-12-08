@@ -1,139 +1,88 @@
-//! JNI bindings for Android integration
+//! JNI entry points for `com.siriusmagic.motordemo.MptEngine` (a Kotlin `object`).
 #![allow(non_snake_case)]
 
+use jni::objects::{JByteArray, JObject, JShortArray};
+use jni::sys::{jbyteArray, jint, jintArray, jshortArray};
 use jni::JNIEnv;
-use jni::objects::{JClass, JByteArray, JFloatArray};
-use jni::sys::{jbyteArray, jfloatArray, jint, jbyte};
-use std::sync::Mutex;
 
-lazy_static::lazy_static! {
-    static ref CODEC: Mutex<crate::android::AndroidAudioCodec> = Mutex::new(crate::android::AndroidAudioCodec::new());
+use crate::mpt4;
+
+fn quality(id: jint) -> crate::Quality {
+    mpt4::quality_from_id(id as u8).unwrap_or(crate::Quality::Balanced)
 }
 
-/// Initialize codec
-#[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_initCodec(
-    _env: JNIEnv,
-    _class: JClass,
-) {
-    let _ = CODEC.lock();
+fn bytes_to_java(env: &mut JNIEnv, bytes: &[u8]) -> jbyteArray {
+    env.byte_array_from_slice(bytes)
+        .map(|a| a.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 
-/// Encode audio samples
+/// `fun header(sampleRate: Int, channels: Int, quality: Int): ByteArray`
 #[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_encode(
-    env: JNIEnv,
-    _class: JClass,
-    samples: JFloatArray,
-    quality: jint,
+pub extern "system" fn Java_com_siriusmagic_motordemo_MptEngine_header(
+    mut env: JNIEnv,
+    _this: JObject,
+    sample_rate: jint,
+    channels: jint,
+    quality_id: jint,
 ) -> jbyteArray {
-    let samples_vec = match env.convert_byte_array(samples as jbyteArray) {
-        Ok(vec) => vec,
-        Err(_) => return std::ptr::null_mut(),
-    };
-
-    // Convert byte array to float array
-    let mut float_samples = Vec::new();
-    for chunk in samples_vec.chunks(4) {
-        if chunk.len() == 4 {
-            let bytes = [chunk[0], chunk[1], chunk[2], chunk[3]];
-            let float_val = f32::from_le_bytes(bytes);
-            float_samples.push(float_val);
-        }
-    }
-
-    let encoded = match CODEC.lock() {
-        Ok(mut codec) => codec.encode(&float_samples, quality as u8),
-        Err(_) => return std::ptr::null_mut(),
-    };
-
-    match env.byte_array_from_slice(&encoded) {
-        Ok(array) => array,
-        Err(_) => std::ptr::null_mut(),
-    }
+    let h = mpt4::write_header(sample_rate as u32, channels as u8, quality(quality_id));
+    bytes_to_java(&mut env, &h)
 }
 
-/// Decode audio
+/// `fun parseHeader(bytes: ByteArray): IntArray?` -> `[quality, channels, sampleRate]`
 #[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_decode(
-    env: JNIEnv,
-    _class: JClass,
-    data: JByteArray,
-) -> jfloatArray {
-    let data_vec = match env.convert_byte_array(data) {
-        Ok(vec) => vec,
-        Err(_) => return std::ptr::null_mut(),
+pub extern "system" fn Java_com_siriusmagic_motordemo_MptEngine_parseHeader(
+    mut env: JNIEnv,
+    _this: JObject,
+    bytes: JByteArray,
+) -> jintArray {
+    let Ok(raw) = env.convert_byte_array(&bytes) else { return std::ptr::null_mut() };
+    let Some(h) = mpt4::read_header(&raw) else { return std::ptr::null_mut() };
+    let q = match h.quality {
+        crate::Quality::Cinema => 0,
+        crate::Quality::Balanced => 1,
+        crate::Quality::EcoBattery => 2,
     };
-
-    let decoded = match CODEC.lock() {
-        Ok(mut codec) => codec.decode(&data_vec),
-        Err(_) => return std::ptr::null_mut(),
-    };
-
-    match env.float_array_from_slice(&decoded) {
-        Ok(array) => array,
-        Err(_) => std::ptr::null_mut(),
+    let values = [q, h.channels as jint, h.sample_rate as jint];
+    let Ok(arr) = env.new_int_array(3) else { return std::ptr::null_mut() };
+    if env.set_int_array_region(&arr, 0, &values).is_err() {
+        return std::ptr::null_mut();
     }
+    arr.into_raw()
 }
 
-/// Get codec version
+/// `fun encodeBlock(pcm: ShortArray, channels: Int, quality: Int): ByteArray`
 #[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_getVersion(
-    env: JNIEnv,
-    _class: JClass,
+pub extern "system" fn Java_com_siriusmagic_motordemo_MptEngine_encodeBlock(
+    mut env: JNIEnv,
+    _this: JObject,
+    pcm: JShortArray,
+    channels: jint,
+    quality_id: jint,
 ) -> jbyteArray {
-    let version = b"MPT4.5-v1.0.0";
-    match env.byte_array_from_slice(version) {
-        Ok(array) => array,
-        Err(_) => std::ptr::null_mut(),
+    let Ok(len) = env.get_array_length(&pcm) else { return std::ptr::null_mut() };
+    let mut samples = vec![0i16; len as usize];
+    if env.get_short_array_region(&pcm, 0, &mut samples).is_err() {
+        return std::ptr::null_mut();
     }
+    let payload = mpt4::encode_block(&samples, channels as u8, quality(quality_id));
+    bytes_to_java(&mut env, &payload)
 }
 
-/// Get supported sample rates
+/// `fun decodeBlock(payload: ByteArray, channels: Int): ShortArray`
 #[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_getSupportedSampleRates(
-    env: JNIEnv,
-    _class: JClass,
-) -> jbyteArray {
-    // Supported sample rates: 22050, 44100, 48000
-    let rates = vec![
-        22050i32.to_le_bytes(),
-        44100i32.to_le_bytes(),
-        48000i32.to_le_bytes(),
-    ].concat();
-
-    match env.byte_array_from_slice(&rates) {
-        Ok(array) => array,
-        Err(_) => std::ptr::null_mut(),
+pub extern "system" fn Java_com_siriusmagic_motordemo_MptEngine_decodeBlock(
+    mut env: JNIEnv,
+    _this: JObject,
+    payload: JByteArray,
+    channels: jint,
+) -> jshortArray {
+    let Ok(raw) = env.convert_byte_array(&payload) else { return std::ptr::null_mut() };
+    let pcm = mpt4::decode_block(&raw, channels as u8);
+    let Ok(arr) = env.new_short_array(pcm.len() as jint) else { return std::ptr::null_mut() };
+    if env.set_short_array_region(&arr, 0, &pcm).is_err() {
+        return std::ptr::null_mut();
     }
-}
-
-/// Get compression ratio for quality level
-#[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_getCompressionRatio(
-    _env: JNIEnv,
-    _class: JClass,
-    quality: jint,
-) -> jint {
-    match quality {
-        0 => 340,  // Cinema: 3.4x
-        1 => 380,  // Balanced: 3.8x
-        2 => 650,  // EcoBattery: 6.5x
-        _ => 0,
-    }
-}
-
-/// Get estimated bitrate (kbps) for quality level
-#[no_mangle]
-pub extern "C" fn Java_com_siriusmagic_motoraudio_MotorAudioCodec_getEstimatedBitrate(
-    _env: JNIEnv,
-    _class: JClass,
-    quality: jint,
-) -> jint {
-    match quality {
-        0 => 460,   // Cinema: 460 kbps
-        1 => 192,   // Balanced: 192 kbps
-        2 => 48,    // EcoBattery: 48 kbps
-        _ => 0,
-    }
+    arr.into_raw()
 }

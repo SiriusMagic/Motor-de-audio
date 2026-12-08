@@ -3,155 +3,106 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="12dp">
 
-    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:gravity="center_horizontal"
-        android:padding="8dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Motor de Audio"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:text="Calidad MPT4.5:"
+            android:textSize="14sp" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="v0.1.0 - Music Player"
-            android:textSize="12sp"
-            android:textColor="@android:color/darker_gray" />
+        <Spinner
+            android:id="@+id/qualitySpinner"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1" />
     </LinearLayout>
 
-    <!-- Select Folder Button -->
     <Button
         android:id="@+id/selectFolderBtn"
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:text="Select Music Folder"
-        android:textSize="14sp"
-        android:layout_marginBottom="8dp" />
+        android:text="Elegir carpeta de música" />
 
-    <!-- Current Folder Display -->
     <TextView
         android:id="@+id/currentFolderText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="No folder selected"
-        android:textSize="12sp"
-        android:padding="8dp"
-        android:background="@android:color/darker_gray"
-        android:textColor="@android:color/white"
-        android:layout_marginBottom="8dp" />
-
-    <!-- Playlist -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Playlist:"
-        android:textStyle="bold"
-        android:textSize="12sp"
-        android:padding="4dp" />
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:text="Ninguna carpeta"
+        android:textSize="12sp" />
 
     <ListView
         android:id="@+id/playlistView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@android:color/white"
-        android:layout_marginBottom="8dp" />
+        android:choiceMode="singleChoice" />
 
-    <!-- Now Playing -->
+    <TextView
+        android:id="@+id/nowPlayingText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingTop="8dp"
+        android:text="—"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <ProgressBar
+        android:id="@+id/progressBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp" />
+
+    <TextView
+        android:id="@+id/timeText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="00:00 / 00:00"
+        android:textSize="11sp" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="8dp"
-        android:background="@android:color/darker_gray">
-
-        <TextView
-            android:id="@+id/nowPlayingText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="No track playing"
-            android:textSize="14sp"
-            android:textColor="@android:color/white"
-            android:textStyle="bold"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:padding="4dp" />
-
-        <ProgressBar
-            android:id="@+id/progressBar"
-            android:layout_width="match_parent"
-            android:layout_height="8dp"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_marginBottom="4dp" />
-
-        <TextView
-            android:id="@+id/timeText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="00:00 / 00:00"
-            android:textSize="10sp"
-            android:textColor="@android:color/white"
-            android:padding="2dp" />
-    </LinearLayout>
-
-    <!-- Player Controls -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:padding="8dp">
+        android:orientation="horizontal">
 
         <Button
             android:id="@+id/playBtn"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:text="Play"
-            android:textSize="12sp" />
+            android:text="Play" />
 
         <Button
             android:id="@+id/skipBtn"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:text="Skip"
-            android:textSize="12sp" />
+            android:text="Siguiente" />
 
         <Button
             android:id="@+id/stopBtn"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:text="Stop"
-            android:textSize="12sp" />
+            android:text="Stop" />
     </LinearLayout>
 
-    <!-- Status -->
-    <ScrollView
+    <TextView
+        android:id="@+id/statusText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp">
-
-        <TextView
-            android:id="@+id/statusText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Ready to play music"
-            android:textSize="11sp"
-            android:padding="6dp"
-            android:background="@android:color/darker_gray"
-            android:textColor="@android:color/white" />
-
-    </ScrollView>
+        android:paddingTop="6dp"
+        android:text=""
+        android:textSize="12sp" />
 
 </LinearLayout>

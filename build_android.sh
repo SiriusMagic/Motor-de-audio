@@ -1,59 +1,31 @@
 #!/bin/bash
-# Build script for Android targets
+# Builds libmotor_audio.so for each Android ABI into android-app/app/src/main/jniLibs.
+# Needs: ANDROID_NDK_HOME (or an NDK under $ANDROID_SDK_ROOT/ndk) and
+#   rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+set -euo pipefail
+cd "$(dirname "$0")"
 
-echo "=== Building Motor de Audio for Android ==="
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+[ -d "$NDK" ] || { echo "Android NDK not found (set ANDROID_NDK_HOME)"; exit 1; }
+BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+API=24
+OUT=android-app/app/src/main/jniLibs
 
-# Supported Android architectures
-TARGETS=(
-    "aarch64-linux-android"      # ARM64
-    "armv7-linux-androideabi"    # ARMv7
-    "x86_64-linux-android"       # x86_64
-)
+build() {
+    local target=$1 abi=$2 clang=$3
+    local var
+    var="CARGO_TARGET_$(echo "$target" | tr 'a-z-' 'A-Z_')_LINKER"
+    echo "== $abi"
+    env "$var=$BIN/${clang}${API}-clang" "CC_${target//-/_}=$BIN/${clang}${API}-clang" \
+        "AR_${target//-/_}=$BIN/llvm-ar" \
+        cargo build --release --lib --features android --target "$target"
+    mkdir -p "$OUT/$abi"
+    cp "target/$target/release/libmotor_audio.so" "$OUT/$abi/"
+}
 
-# NDK level (Android API level)
-NDK_LEVEL=21
+build aarch64-linux-android     arm64-v8a   aarch64-linux-android
+build armv7-linux-androideabi   armeabi-v7a armv7a-linux-androideabi
+build x86_64-linux-android      x86_64      x86_64-linux-android
 
-for TARGET in "${TARGETS[@]}"; do
-    echo ""
-    echo "Building for $TARGET..."
-
-    # Build release binary
-    cargo build --release \
-        --target "$TARGET" \
-        --features android \
-        2>&1 | grep -E "Compiling|Finished|error"
-
-    if [ $? -eq 0 ]; then
-        # Find the compiled .so file
-        SO_FILE="target/$TARGET/release/libmotor_audio.so"
-        if [ -f "$SO_FILE" ]; then
-            echo "✓ Built: $SO_FILE"
-
-            # Copy to Android libs directory structure
-            ABI=""
-            case "$TARGET" in
-                aarch64-linux-android) ABI="arm64-v8a" ;;
-                armv7-linux-androideabi) ABI="armeabi-v7a" ;;
-                x86_64-linux-android) ABI="x86_64" ;;
-            esac
-
-            mkdir -p "android/libs/$ABI"
-            cp "$SO_FILE" "android/libs/$ABI/"
-            echo "  Copied to: android/libs/$ABI/libmotor_audio.so"
-        else
-            echo "✗ Library not found: $SO_FILE"
-        fi
-    else
-        echo "✗ Build failed for $TARGET"
-    fi
-done
-
-echo ""
-echo "=== Build Complete ==="
-echo "Android libraries ready in: android/libs/"
-echo ""
-echo "Directory structure:"
-echo "  android/libs/"
-echo "  ├── arm64-v8a/libmotor_audio.so"
-echo "  ├── armeabi-v7a/libmotor_audio.so"
-echo "  └── x86_64/libmotor_audio.so"
+ls -lh "$OUT"/*/libmotor_audio.so
