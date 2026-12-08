@@ -148,9 +148,39 @@ impl Encoder {
             .unwrap_or(PredictionMethod::Linear)
     }
 
-    fn encode_balanced(&self, _samples: &[Sample]) -> Vec<u8> {
+    fn encode_balanced(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
         output.extend_from_slice(b"BALN");
+        output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+
+        // Convert to i32 at lower precision (12-bit quantization for lossy)
+        let quantized: Vec<i32> = samples
+            .iter()
+            .map(|s| {
+                let scaled = (s * 2048.0).clamp(-2048.0, 2047.0);
+                (scaled as i32) << 4  // Scale back to i32 range
+            })
+            .collect();
+
+        // Process in subframes with same predictor as cinema
+        for chunk in quantized.chunks(SUBFRAME_SIZE) {
+            let (best_method, residuals) = self.find_best_method_with_residuals(chunk);
+            output.push(best_method as u8);
+            output.extend_from_slice(&(residuals.len() as u16).to_le_bytes());
+
+            let rice = RiceParam::optimal(&residuals);
+            let mut entropy = EntropyEncoder::new();
+            entropy.set_rice_param(rice);
+            for &residual in &residuals {
+                entropy.encode(residual);
+            }
+
+            output.push(rice.k);
+            let frame_data = entropy.finish();
+            output.extend_from_slice(&(frame_data.len() as u16).to_le_bytes());
+            output.extend_from_slice(&frame_data);
+        }
+
         output
     }
 
@@ -212,6 +242,58 @@ mod tests {
             let error = (orig - dec).abs();
             assert!(error < 0.01, "Error too large: {} > 0.01", error);
         }
+    }
+
+    #[test]
+    fn test_encoder_balanced_lossy() {
+        let cfg = Config {
+            quality: Quality::Balanced,
+            sample_rate: 44100,
+            channels: 1,
+            buffer_size: 4096,
+        };
+        let mut encoder = Encoder::new(cfg);
+
+        // Create test samples
+        let samples: Vec<Sample> = (0..256)
+            .map(|i| ((i as f32 * 0.02).sin() * 0.5))
+            .collect();
+
+        let encoded = encoder.encode(&samples);
+        assert!(encoded.len() > 0);
+        assert_eq!(&encoded[0..4], b"BALN");
+    }
+
+    #[test]
+    fn test_encoder_decoder_lossy_roundtrip() {
+        let cfg = Config {
+            quality: Quality::Balanced,
+            sample_rate: 44100,
+            channels: 1,
+            buffer_size: 4096,
+        };
+        let mut encoder = Encoder::new(cfg);
+        let mut decoder = crate::Decoder::new(cfg);
+
+        let samples: Vec<Sample> = (0..512)
+            .map(|i| ((i as f32 * 0.01).sin() * 0.5))
+            .collect();
+
+        let encoded = encoder.encode(&samples);
+        let decoded = decoder.decode(&encoded);
+
+        assert_eq!(decoded.len(), samples.len());
+
+        // Lossy - allow more error than lossless
+        let mut max_error = 0.0f32;
+        for (orig, dec) in samples.iter().zip(decoded.iter()) {
+            let error = (orig - dec).abs();
+            max_error = max_error.max(error);
+        }
+
+        // Balanced lossy - 12-bit quantization allows ~0.03 error
+        println!("Lossy roundtrip - max error: {}", max_error);
+        assert!(max_error < 0.05, "Lossy error too large: {} > 0.05", max_error);
     }
 
     #[test]
