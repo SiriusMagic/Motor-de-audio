@@ -3,8 +3,10 @@
 pub mod simd;
 pub mod threading;
 pub mod profiler;
+pub mod gpu;
 
 pub use profiler::Profiler;
+pub use gpu::{GPUContext, GPUCapability, RealtimeOptimizer};
 
 /// Performance profiling metrics
 #[derive(Debug, Clone, Default)]
