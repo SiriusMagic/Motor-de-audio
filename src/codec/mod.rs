@@ -8,6 +8,7 @@ pub mod entropy;
 pub mod modes;
 pub mod eco;
 pub mod lossy;
+pub mod hifi_codec;
 
 pub use encoder::Encoder;
 pub use decoder::Decoder;
