@@ -323,18 +323,19 @@ impl Decoder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Encoder;
+    use crate::codec::Encoder;
 
     #[test]
     fn test_decoder_roundtrip() {
         let cfg = Config {
-            quality: crate::Quality::Cinema,
+            compression_mode: crate::CompressionMode::HiFi,
             sample_rate: 48000,
             channels: 1,
+            bit_depth: 24,
             buffer_size: 4096,
         };
 
-        let mut encoder = Encoder::new(cfg);
+        let mut encoder = Encoder::new(cfg.clone());
         let original: Vec<Sample> = (0..256)
             .map(|i| ((i as f32 * 0.01).sin() * 0.5))
             .collect();
