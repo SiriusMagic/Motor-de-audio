@@ -5,9 +5,11 @@ pub mod decoder;
 pub mod predictor;
 pub mod quantizer;
 pub mod entropy;
+pub mod lossy;
 
 pub use encoder::Encoder;
 pub use decoder::Decoder;
+pub use lossy::PsychoacousticQuantizer;
 
 use crate::Sample;
 
