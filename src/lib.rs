@@ -12,6 +12,7 @@ pub mod streaming;
 pub mod performance;
 pub mod utils;
 pub mod error;
+pub mod converter;
 
 #[cfg(target_os = "android")]
 pub mod android;

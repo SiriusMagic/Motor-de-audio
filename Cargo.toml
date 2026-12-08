@@ -30,6 +30,10 @@ thiserror = "1.0"
 log = "0.4"
 env_logger = "0.11"
 
+# Audio file support
+hound = "3.4"  # WAV support
+walkdir = "2.4"  # Directory traversal
+
 # Android FFI (optional)
 jni = { version = "0.21", optional = true }
 lazy_static = { version = "1.4", optional = true }

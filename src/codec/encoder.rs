@@ -34,7 +34,8 @@ impl Encoder {
     }
 
     /// Lossless Cinema encoding with predictive coding + entropy coding
-    fn encode_cinema_lossless(&mut self, samples: &[Sample]) -> Vec<u8> {
+    /// Encode PCM samples to MPT4.5 (Cinema - maximum quality lossless)
+    pub fn encode_cinema_lossless(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
 
         // Frame header
@@ -148,7 +149,8 @@ impl Encoder {
             .unwrap_or(PredictionMethod::Linear)
     }
 
-    fn encode_balanced(&mut self, samples: &[Sample]) -> Vec<u8> {
+    /// Encode PCM samples to MPT4.5 (Balanced - medium quality lossy)
+    pub fn encode_balanced(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
         output.extend_from_slice(b"BALN");
         output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
@@ -184,7 +186,8 @@ impl Encoder {
         output
     }
 
-    fn encode_eco(&mut self, samples: &[Sample]) -> Vec<u8> {
+    /// Encode PCM samples to MPT4.5 (EcoBattery - ultra-low bitrate)
+    pub fn encode_eco(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
         output.extend_from_slice(b"ECOO");
         output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
