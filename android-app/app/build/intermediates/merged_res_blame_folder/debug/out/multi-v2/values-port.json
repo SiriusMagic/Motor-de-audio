@@ -1,0 +1,19 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.siriusmagic.motordemo.app-mergeDebugResources-2:/values-port/values-port.xml",
+            "map": [
+                {
+                    "source": "/root/.gradle/caches/8.14.3/transforms/e808ab14c902b3f9db88cd6e886e36bc/transformed/appcompat-1.6.1/res/values-port/values-port.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "55",
+                        "endOffsets": "106"
+                    }
+                }
+            ]
+        }
+    ]
+}
