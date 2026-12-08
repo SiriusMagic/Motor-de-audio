@@ -16,6 +16,7 @@ pub mod errors;
 pub mod search;
 pub mod api;
 pub mod transport;
+pub mod memory;
 
 #[cfg(feature = "android")]
 pub mod android;
