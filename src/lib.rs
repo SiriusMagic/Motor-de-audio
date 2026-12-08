@@ -17,6 +17,7 @@ pub mod search;
 pub mod api;
 pub mod transport;
 pub mod memory;
+pub mod android;
 
 #[cfg(feature = "android")]
 pub mod android;
