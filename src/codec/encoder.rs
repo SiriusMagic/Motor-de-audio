@@ -245,9 +245,10 @@ mod tests {
     #[test]
     fn test_encoder_cinema_lossless() {
         let cfg = Config {
-            quality: Quality::Cinema,
+            compression_mode: crate::CompressionMode::HiFi,
             sample_rate: 48000,
             channels: 1,
+            bit_depth: 24,
             buffer_size: 4096,
         };
         let mut encoder = Encoder::new(cfg);
@@ -263,13 +264,14 @@ mod tests {
     #[test]
     fn test_encoder_decoder_roundtrip() {
         let cfg = Config {
-            quality: Quality::Cinema,
+            compression_mode: crate::CompressionMode::HiFi,
             sample_rate: 48000,
             channels: 1,
+            bit_depth: 24,
             buffer_size: 4096,
         };
-        let mut encoder = Encoder::new(cfg);
-        let mut decoder = crate::Decoder::new(cfg);
+        let mut encoder = Encoder::new(cfg.clone());
+        let mut decoder = crate::codec::Decoder::new(cfg.clone());
 
         let samples = vec![0.1, 0.2, 0.3, 0.2, 0.1, 0.0, -0.1, -0.2, -0.3, -0.2];
 
@@ -289,9 +291,10 @@ mod tests {
     #[test]
     fn test_encoder_balanced_lossy() {
         let cfg = Config {
-            quality: Quality::Balanced,
+            compression_mode: crate::CompressionMode::Balanced,
             sample_rate: 44100,
             channels: 1,
+            bit_depth: 16,
             buffer_size: 4096,
         };
         let mut encoder = Encoder::new(cfg);
@@ -309,13 +312,14 @@ mod tests {
     #[test]
     fn test_encoder_decoder_lossy_roundtrip() {
         let cfg = Config {
-            quality: Quality::Balanced,
+            compression_mode: crate::CompressionMode::Balanced,
             sample_rate: 44100,
             channels: 1,
+            bit_depth: 16,
             buffer_size: 4096,
         };
-        let mut encoder = Encoder::new(cfg);
-        let mut decoder = crate::Decoder::new(cfg);
+        let mut encoder = Encoder::new(cfg.clone());
+        let mut decoder = crate::codec::Decoder::new(cfg.clone());
 
         let samples: Vec<Sample> = (0..512)
             .map(|i| ((i as f32 * 0.01).sin() * 0.5))
@@ -341,13 +345,14 @@ mod tests {
     #[test]
     fn test_encoder_eco_ultralowbitrate() {
         let cfg = Config {
-            quality: Quality::EcoBattery,
+            compression_mode: crate::CompressionMode::EcoBattery,
             sample_rate: 22050,
             channels: 1,
+            bit_depth: 16,
             buffer_size: 2048,
         };
-        let mut encoder = Encoder::new(cfg);
-        let mut decoder = crate::Decoder::new(cfg);
+        let mut encoder = Encoder::new(cfg.clone());
+        let mut decoder = crate::codec::Decoder::new(cfg.clone());
 
         // Create test samples for lower sample rate
         let samples: Vec<Sample> = (0..512)
@@ -375,13 +380,14 @@ mod tests {
     #[test]
     fn test_encoder_decoder_multiple_chunks() {
         let cfg = Config {
-            quality: Quality::Cinema,
+            compression_mode: crate::CompressionMode::HiFi,
             sample_rate: 48000,
             channels: 1,
+            bit_depth: 24,
             buffer_size: 4096,
         };
-        let mut encoder = Encoder::new(cfg);
-        let mut decoder = crate::Decoder::new(cfg);
+        let mut encoder = Encoder::new(cfg.clone());
+        let mut decoder = crate::codec::Decoder::new(cfg.clone());
 
         // Generate samples for multiple chunks (256 samples per chunk)
         let mut samples = Vec::new();
@@ -423,6 +429,6 @@ mod tests {
     fn test_encoder_creation() {
         let cfg = Config::default();
         let encoder = Encoder::new(cfg);
-        assert_eq!(encoder.config().quality, Quality::Balanced);
+        assert_eq!(encoder.config().compression_mode, crate::CompressionMode::Balanced);
     }
 }
