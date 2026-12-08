@@ -2,6 +2,7 @@
 
 pub mod mmpt2;
 pub mod modules;
+pub mod file_io;
 
 // Módulos anteriores (mantener compatibilidad)
 pub mod header;
