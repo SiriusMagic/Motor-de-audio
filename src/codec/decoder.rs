@@ -218,7 +218,7 @@ impl Decoder {
         output
             .into_iter()
             .take(sample_count)
-            .map(|s| s as f32 / 32768.0)
+            .map(|s| s as f32 / 2048.0)
             .collect()
     }
 

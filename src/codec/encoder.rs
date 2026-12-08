@@ -155,13 +155,10 @@ impl Encoder {
         output.extend_from_slice(b"BALN");
         output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
 
-        // Convert to i32 at lower precision (12-bit quantization for lossy)
+        // 12-bit quantization; the coarse values themselves are coded so the dropped bits cost nothing
         let quantized: Vec<i32> = samples
             .iter()
-            .map(|s| {
-                let scaled = (s * 2048.0).clamp(-2048.0, 2047.0);
-                (scaled as i32) << 4  // Scale back to i32 range
-            })
+            .map(|s| (s * 2048.0).round().clamp(-2048.0, 2047.0) as i32)
             .collect();
 
         // Process in subframes with same predictor as cinema
