@@ -3058,7 +3058,6 @@ id SHOW_PROGRESS
 id SYM
 id TOP_END
 id TOP_START
-id aboutButton
 id accelerate
 id accessibility_action_clickable_span
 id accessibility_custom_action_0
@@ -3143,7 +3142,6 @@ id bounce
 id bounceBoth
 id bounceEnd
 id bounceStart
-id browseButton
 id buttonPanel
 id cache_measures
 id callMeasure
@@ -3175,11 +3173,11 @@ id content
 id contentPanel
 id contiguous
 id continuousVelocity
-id convertButton
 id coordinator
 id cos
 id counterclockwise
 id cradle
+id currentFolderText
 id currentState
 id custom
 id customPanel
@@ -3191,7 +3189,6 @@ id decor_content_parent
 id default_activity_button
 id deltaRelative
 id dependency_ordering
-id descriptionText
 id design_bottom_sheet
 id design_menu_item_action_area
 id design_menu_item_action_area_stub
@@ -3364,6 +3361,7 @@ id north
 id notification_background
 id notification_main_column
 id notification_main_column_container
+id nowPlayingText
 id off
 id on
 id onInterceptTouchReturnSwipe
@@ -3396,9 +3394,12 @@ id pathRelative
 id peekHeight
 id percent
 id pin
+id playBtn
+id playlistView
 id position
 id postLayout
 id pressed
+id progressBar
 id progress_circular
 id progress_horizontal
 id radio
@@ -3432,6 +3433,7 @@ id search_mag_icon
 id search_plate
 id search_src_text
 id search_voice_btn
+id selectFolderBtn
 id select_dialog_listview
 id selected
 id selection_type
@@ -3442,6 +3444,7 @@ id showCustom
 id showHome
 id showTitle
 id sin
+id skipBtn
 id skipCollapsed
 id skipped
 id slide
@@ -3470,6 +3473,7 @@ id staticLayout
 id staticPostLayout
 id statusText
 id stop
+id stopBtn
 id stretch
 id submenuarrow
 id submit_area
@@ -3505,9 +3509,9 @@ id textinput_placeholder
 id textinput_prefix_text
 id textinput_suffix_text
 id time
+id timeText
 id title
 id titleDividerNoCustom
-id titleText
 id title_template
 id toggle
 id top
