@@ -29,7 +29,7 @@
         android:id="@+id/browseButton"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:text="📁 Browse & Convert Folder"
+        android:text="Browse Folder"
         android:textSize="16sp"
         android:layout_marginBottom="12dp" />
 
@@ -37,7 +37,7 @@
         android:id="@+id/convertButton"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:text="🔄 Convert Single File"
+        android:text="Convert File"
         android:textSize="16sp"
         android:layout_marginBottom="12dp" />
 
@@ -45,7 +45,7 @@
         android:id="@+id/aboutButton"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:text="ℹ️ About Motor de Audio"
+        android:text="About Motor de Audio"
         android:textSize="16sp"
         android:layout_marginBottom="24dp" />
 
