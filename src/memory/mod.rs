@@ -19,12 +19,14 @@ pub mod cache;
 pub use loader::MemoryLoader;
 pub use context::{PlaybackContext, ScreenState};
 pub use cache::AudioCache;
+use crate::search::{SearchEngine, LyricsIndex};
 
 /// Manager que controla qué cargar en RAM según contexto
 pub struct MemoryManager {
     loader: MemoryLoader,
     cache: AudioCache,
     current_context: PlaybackContext,
+    search_engine: SearchEngine,
 }
 
 impl MemoryManager {
@@ -33,6 +35,7 @@ impl MemoryManager {
             loader: MemoryLoader::new(),
             cache: AudioCache::new(),
             current_context: PlaybackContext::default(),
+            search_engine: SearchEngine::new(),
         }
     }
 
@@ -82,6 +85,28 @@ impl MemoryManager {
     /// Liberar memoria de canción previa
     pub fn free_memory(&mut self) {
         self.cache.free_all();
+    }
+
+    /// Indexar letras de archivo para búsqueda ultra-rápida
+    pub fn index_lyrics_for_search(&mut self, file_id: &str, lyrics: &[crate::format::modules::LyricLine]) {
+        let mut index = LyricsIndex::new(file_id.to_string());
+        index.index_lyrics(lyrics);
+        self.search_engine.register_index(index);
+    }
+
+    /// Búsqueda ultra-rápida en archivo indexado
+    pub fn search_in_file(&self, file_id: &str, query: &str) -> Vec<crate::search::IndexedSearchResult> {
+        self.search_engine.search_in_file(file_id, query)
+    }
+
+    /// Búsqueda multi-archivo
+    pub fn search_phrase(&self, phrase: &str) -> Vec<crate::search::IndexedSearchResult> {
+        self.search_engine.search_phrase(phrase)
+    }
+
+    /// Total de índices registrados
+    pub fn indexed_files(&self) -> usize {
+        self.search_engine.index_count()
     }
 }
 
