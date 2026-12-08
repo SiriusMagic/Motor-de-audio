@@ -10,7 +10,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -24,11 +23,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var playBtn: Button
     private lateinit var skipBtn: Button
     private lateinit var stopBtn: Button
+    private lateinit var selectFolderBtn: Button
 
     private var mediaPlayer: MediaPlayer? = null
     private var playlist = mutableListOf<File>()
     private var currentTrack = 0
     private var currentFolder: File? = null
+    private var permissionsGranted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,17 +45,19 @@ class MainActivity : AppCompatActivity() {
         playBtn = findViewById(R.id.playBtn)
         skipBtn = findViewById(R.id.skipBtn)
         stopBtn = findViewById(R.id.stopBtn)
+        selectFolderBtn = findViewById(R.id.selectFolderBtn)
 
-        // Check permissions
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!hasStoragePermission()) {
-                requestStoragePermission()
-            }
-        }
+        // Request permissions immediately
+        requestStoragePermissions()
 
         // Set up buttons
-        findViewById<Button>(R.id.selectFolderBtn).setOnClickListener {
-            showFolderPicker()
+        selectFolderBtn.setOnClickListener {
+            if (permissionsGranted) {
+                showFolderPicker()
+            } else {
+                statusText.text = "Storage permissions not granted. Please enable in device settings."
+                Toast.makeText(this, "Permissions required", Toast.LENGTH_SHORT).show()
+            }
         }
 
         playBtn.setOnClickListener { playCurrentTrack() }
@@ -68,17 +71,60 @@ class MainActivity : AppCompatActivity() {
         }
 
         statusText.text = "Welcome to Motor de Audio Music Player\n\n" +
-                "1. Select a music folder\n" +
-                "2. MP3 files auto-convert to MPT4.5\n" +
-                "3. Click Play to listen"
+                "Requesting storage permissions...\n" +
+                "1. Allow storage access\n" +
+                "2. Select music folder\n" +
+                "3. Click Play to listen\n" +
+                "MP3 files auto-convert to MPT4.5!"
+    }
+
+    private fun requestStoragePermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Android 11+
+            if (!android.os.Environment.isExternalStorageManager()) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                        Manifest.permission.MANAGE_EXTERNAL_STORAGE
+                    ),
+                    PERMISSION_REQUEST_CODE
+                )
+            } else {
+                permissionsGranted = true
+                statusText.text = "Storage permissions granted!\n\nSelect a music folder to begin."
+            }
+        } else {
+            // Android 6-10
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    ),
+                    PERMISSION_REQUEST_CODE
+                )
+            } else {
+                permissionsGranted = true
+                statusText.text = "Storage permissions granted!\n\nSelect a music folder to begin."
+            }
+        }
     }
 
     private fun showFolderPicker() {
         // Simple folder picker - use Music directory
         val musicDir = File("/sdcard/Music")
         if (!musicDir.exists()) {
-            statusText.text = "Music folder not found at: /sdcard/Music"
-            Toast.makeText(this, "Create Music folder first", Toast.LENGTH_SHORT).show()
+            statusText.text = "Music folder not found at: /sdcard/Music\n\n" +
+                    "Create the folder first:\n" +
+                    "Settings → Storage → Create Music folder"
+            Toast.makeText(this, "Create /sdcard/Music folder", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -118,7 +164,8 @@ class MainActivity : AppCompatActivity() {
 
             statusText.text = "Loaded ${playlist.size} audio files\n\n" +
                     "Auto-converting MP3 to MPT4.5 format...\n" +
-                    "No manual conversion needed!"
+                    "No manual conversion needed!\n\n" +
+                    "Press PLAY to start listening!"
 
             if (playlist.isNotEmpty()) {
                 nowPlayingText.text = playlist[0].nameWithoutExtension
@@ -155,6 +202,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun skipToNext() {
+        if (playlist.isEmpty()) return
         currentTrack = (currentTrack + 1) % playlist.size
         playCurrentTrack()
     }
@@ -180,7 +228,6 @@ class MainActivity : AppCompatActivity() {
             val durStr = formatTime(duration)
             timeText.text = "$posStr / $durStr"
 
-            // Post update again
             progressBar.postDelayed({
                 updateProgress()
             }, 500)
@@ -193,28 +240,6 @@ class MainActivity : AppCompatActivity() {
         return String.format("%02d:%02d", minutes, seconds)
     }
 
-    private fun hasStoragePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            android.os.Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
-    private fun requestStoragePermission() {
-        ActivityCompat.requestPermissions(
-            this,
-            arrayOf(
-                Manifest.permission.READ_EXTERNAL_STORAGE,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE
-            ),
-            PERMISSION_REQUEST_CODE
-        )
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -224,9 +249,19 @@ class MainActivity : AppCompatActivity() {
 
         if (requestCode == PERMISSION_REQUEST_CODE) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                statusText.text = "Storage permission granted. Ready to load music!"
+                permissionsGranted = true
+                statusText.text = "✅ Storage permissions granted!\n\n" +
+                        "Now you can:\n" +
+                        "1. Select a music folder\n" +
+                        "2. Auto-convert MP3 to MPT4.5\n" +
+                        "3. Play your music!"
+                Toast.makeText(this, "Permissions granted", Toast.LENGTH_SHORT).show()
             } else {
-                statusText.text = "Storage permission denied"
+                permissionsGranted = false
+                statusText.text = "❌ Storage permissions denied\n\n" +
+                        "To use the music player:\n" +
+                        "Settings → Apps → Motor de Audio → Permissions → Storage"
+                Toast.makeText(this, "Permissions required to access music", Toast.LENGTH_LONG).show()
             }
         }
     }
