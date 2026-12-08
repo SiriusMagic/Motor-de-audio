@@ -1,14 +1,22 @@
-//! MPT4.5 file format specification and parsing
+//! Especificación de formatos MMPT
 
+pub mod mmpt2;
+pub mod modules;
+
+// Módulos anteriores (mantener compatibilidad)
 pub mod header;
 pub mod metadata;
 pub mod frame;
 
+pub use mmpt2::{Mmpt2Header, ModuleFlags, MMPT_MAGIC, MMPT_VERSION};
+pub use modules::{
+    CoverModule, ImageFormat, LyricsModule, Encoding, SyncFormat, LyricLine, MetadataModule,
+};
 pub use header::FileHeader;
 pub use metadata::Metadata;
 pub use frame::Frame;
 
-/// MPT4.5 file structure
+/// MPT4.5 file structure (legacy)
 pub struct MptFile {
     pub header: FileHeader,
     pub metadata: Metadata,

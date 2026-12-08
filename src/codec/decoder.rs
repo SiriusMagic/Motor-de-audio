@@ -1,4 +1,4 @@
-//! MPT4.5 Decoder - converts MPT4.5 bitstream to PCM audio
+//! MMPT2 Decoder - converts MMPT2 bitstream to PCM audio
 
 use crate::{Config, Sample};
 use super::predictor::{LinearPredictor, PredictionMethod};

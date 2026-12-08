@@ -1,6 +1,6 @@
-//! MPT4.5 Encoder - converts PCM audio to MPT4.5 bitstream
+//! MMPT2 Encoder - converts PCM audio to MMPT2 bitstream
 
-use crate::{Config, Quality, Sample};
+use crate::{Config, CompressionMode, Sample};
 use super::predictor::{LinearPredictor, PredictionMethod};
 use super::entropy::{EntropyEncoder, RiceParam};
 
@@ -24,18 +24,18 @@ impl Encoder {
         }
     }
 
-    /// Encode PCM samples to MPT4.5 bitstream (Cinema quality - lossless)
+    /// Encode PCM samples to MMPT2 bitstream
     pub fn encode(&mut self, samples: &[Sample]) -> Vec<u8> {
-        match self.config.quality {
-            Quality::Cinema => self.encode_cinema_lossless(samples),
-            Quality::Balanced => self.encode_balanced(samples),
-            Quality::EcoBattery => self.encode_eco(samples),
+        match self.config.compression_mode {
+            CompressionMode::HiFi => self.encode_hifi_lossless(samples),
+            CompressionMode::Balanced => self.encode_balanced(samples),
+            CompressionMode::EcoBattery => self.encode_eco(samples),
         }
     }
 
-    /// Lossless Cinema encoding with predictive coding + entropy coding
-    /// Encode PCM samples to MPT4.5 (Cinema - maximum quality lossless)
-    pub fn encode_cinema_lossless(&mut self, samples: &[Sample]) -> Vec<u8> {
+    /// Lossless Hi-Fi encoding with predictive coding + entropy coding
+    /// Encode PCM samples to MMPT2 (Hi-Fi - maximum quality lossless)
+    pub fn encode_hifi_lossless(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
 
         // Frame header
