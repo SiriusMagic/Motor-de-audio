@@ -6,10 +6,12 @@ pub mod predictor;
 pub mod quantizer;
 pub mod entropy;
 pub mod lossy;
+pub mod eco;
 
 pub use encoder::Encoder;
 pub use decoder::Decoder;
 pub use lossy::PsychoacousticQuantizer;
+pub use eco::EcoBatteryQuantizer;
 
 use crate::Sample;
 
