@@ -15,6 +15,7 @@ flate2 = "1.0"  # Reference for lossless compression patterns
 # Async & threading
 tokio = { version = "1", features = ["full"], optional = true }
 rayon = "1.7"  # Data parallelism
+crossbeam-channel = "0.5"  # Lockfree channels
 
 # SIMD optimization
 packed_simd = { version = "0.3", optional = true }
