@@ -1,16 +1,20 @@
 package com.siriusmagic.motordemo
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.net.Uri
 import java.io.DataInputStream
 import java.io.EOFException
-import java.io.File
-import java.io.RandomAccessFile
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.channels.Channels
 
 /** Streams an .mpt4 file through the Rust decoder into an AudioTrack, one block at a time. */
 class Mpt4Player(
-    private val file: File,
+    context: Context,
+    uri: Uri,
     private val onComplete: () -> Unit,
     private val onError: (String) -> Unit,
 ) {
@@ -23,29 +27,41 @@ class Mpt4Player(
     @Volatile var framesPlayed: Long = 0
         private set
 
+    private val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+        ?: throw IllegalArgumentException("Cannot open file")
+    private val channel = FileInputStream(pfd.fileDescriptor).channel
+
     init {
-        val header = ByteArray(MptEngine.HEADER_LEN)
-        file.inputStream().use { DataInputStream(it).readFully(header) }
-        val h = MptEngine.parseHeader(header) ?: throw IllegalArgumentException("Not an MPT4.5 file")
-        channels = h[1]
-        sampleRate = h[2]
-        totalFrames = countFrames()
+        try {
+            val header = ByteArray(MptEngine.HEADER_LEN)
+            readAt(0, header)
+            val h = MptEngine.parseHeader(header) ?: throw IllegalArgumentException("Not an MPT4.5 file")
+            channels = h[1]
+            sampleRate = h[2]
+            totalFrames = countFrames()
+        } catch (e: Exception) {
+            pfd.close()
+            throw e
+        }
+    }
+
+    private fun readAt(pos: Long, dst: ByteArray) {
+        val bb = ByteBuffer.wrap(dst)
+        while (bb.hasRemaining()) {
+            if (channel.read(bb, pos + bb.position()) < 0) throw EOFException()
+        }
     }
 
     /** Each block payload starts with: channel-0 length u32, then a codec stream whose bytes 4..8 hold its sample count. */
     private fun countFrames(): Long {
         var total = 0L
-        RandomAccessFile(file, "r").use { raf ->
-            var pos = MptEngine.HEADER_LEN.toLong()
-            val buf = ByteArray(12)
-            while (pos + 4 + 12 <= raf.length()) {
-                raf.seek(pos)
-                raf.readFully(buf, 0, 4)
-                val len = le32(buf, 0)
-                raf.readFully(buf, 0, 12)
-                total += le32(buf, 8).toLong() and 0xffffffffL
-                pos += 4 + len
-            }
+        val size = channel.size()
+        var pos = MptEngine.HEADER_LEN.toLong()
+        val buf = ByteArray(16)
+        while (pos + buf.size <= size) {
+            readAt(pos, buf)
+            total += le32(buf, 12).toLong() and 0xffffffffL
+            pos += 4 + le32(buf, 0)
         }
         return total
     }
@@ -82,8 +98,8 @@ class Mpt4Player(
         var written = 0L
         try {
             track.play()
-            DataInputStream(file.inputStream().buffered()).use { input ->
-                input.skipBytes(MptEngine.HEADER_LEN)
+            channel.position(MptEngine.HEADER_LEN.toLong())
+            DataInputStream(Channels.newInputStream(channel).buffered()).use { input ->
                 val lenBuf = ByteArray(4)
                 while (!stopped) {
                     try {
@@ -124,6 +140,7 @@ class Mpt4Player(
         } finally {
             runCatching { track.pause(); track.flush() }
             track.release()
+            runCatching { pfd.close() }
         }
     }
 
