@@ -1,11 +1,17 @@
 //! MPT4.5 Encoder - converts PCM audio to MPT4.5 bitstream
 
 use crate::{Config, Quality, Sample};
+use super::predictor::{LinearPredictor, PredictionMethod};
+use super::entropy::{EntropyEncoder, RiceParam};
+
+const FRAME_SIZE: usize = 4096;
+const SUBFRAME_SIZE: usize = 256;
 
 /// Encoder for MPT4.5 codec
 pub struct Encoder {
     config: Config,
-    buffer: Vec<Sample>,
+    predictor: LinearPredictor,
+    entropy: EntropyEncoder,
 }
 
 impl Encoder {
@@ -13,46 +19,144 @@ impl Encoder {
     pub fn new(config: Config) -> Self {
         Self {
             config,
-            buffer: Vec::with_capacity(config.buffer_size * config.channels as usize),
+            predictor: LinearPredictor::new(2),
+            entropy: EntropyEncoder::new(),
         }
     }
 
-    /// Encode PCM samples to MPT4.5 bitstream
+    /// Encode PCM samples to MPT4.5 bitstream (Cinema quality - lossless)
     pub fn encode(&mut self, samples: &[Sample]) -> Vec<u8> {
-        self.buffer.clear();
-        self.buffer.extend_from_slice(samples);
-
         match self.config.quality {
-            Quality::Cinema => self.encode_cinema(),
-            Quality::Balanced => self.encode_balanced(),
-            Quality::EcoBattery => self.encode_eco(),
+            Quality::Cinema => self.encode_cinema_lossless(samples),
+            Quality::Balanced => self.encode_balanced(samples),
+            Quality::EcoBattery => self.encode_eco(samples),
         }
     }
 
-    fn encode_cinema(&self) -> Vec<u8> {
+    /// Lossless Cinema encoding with predictive coding + entropy coding
+    fn encode_cinema_lossless(&mut self, samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
-        output.push(b'C');
-        output.push(b'I');
-        output.push(b'N');
-        output.push(b'E');
+
+        // Frame header
+        output.extend_from_slice(b"CINE");
+        output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+
+        // Convert to i32 (quantized)
+        let quantized: Vec<i32> = samples
+            .iter()
+            .map(|s| (s * 32768.0).clamp(-32768.0, 32767.0) as i32)
+            .collect();
+
+        // Process in subframes for better compression
+        for chunk in quantized.chunks(SUBFRAME_SIZE) {
+            // Find best method and compute residuals
+            let (best_method, residuals) = self.find_best_method_with_residuals(chunk);
+            output.push(best_method as u8);
+
+            // Store number of samples in this subframe
+            output.extend_from_slice(&(residuals.len() as u16).to_le_bytes());
+
+            // Determine optimal Rice parameter
+            let rice = RiceParam::optimal(&residuals);
+
+            // Create entropy encoder and encode
+            let mut entropy = EntropyEncoder::new();
+            entropy.set_rice_param(rice);
+            for &residual in &residuals {
+                entropy.encode(residual);
+            }
+
+            // Store Rice parameter and entropy data
+            output.push(rice.k);
+            let frame_data = entropy.finish();
+            output.extend_from_slice(&(frame_data.len() as u16).to_le_bytes());
+            output.extend_from_slice(&frame_data);
+        }
+
         output
     }
 
-    fn encode_balanced(&self) -> Vec<u8> {
+    /// Find best prediction method and compute residuals
+    fn find_best_method_with_residuals(&mut self, chunk: &[i32]) -> (PredictionMethod, Vec<u32>) {
+        let best_method = self.find_best_method(chunk);
+
+        // Now encode with best method
+        self.predictor.reset();
+        self.predictor.set_method(best_method);
+
+        let mut residuals = Vec::new();
+        for &sample in chunk {
+            let predicted = self.predictor.predict();
+            let residual = sample - predicted;
+            let encoded = LinearPredictor::encode_residual(residual) as u32;
+            residuals.push(encoded);
+            self.predictor.update(sample);
+        }
+
+        (best_method, residuals)
+    }
+
+    /// Find best prediction method for chunk
+    fn find_best_method(&self, chunk: &[i32]) -> PredictionMethod {
+        if chunk.len() < 2 {
+            return PredictionMethod::None;
+        }
+
+        let mut error_none = 0i64;
+        let mut error_prev = 0i64;
+        let mut error_linear = 0i64;
+        let mut error_quad = 0i64;
+
+        let mut pred = LinearPredictor::new(2);
+
+        for &sample in chunk {
+            // Test None
+            pred.set_method(PredictionMethod::None);
+            let pred_none = pred.predict();
+            error_none += (sample - pred_none as i32).abs() as i64;
+
+            // Test Previous
+            pred.set_method(PredictionMethod::Previous);
+            let pred_prev = pred.predict();
+            error_prev += (sample - pred_prev as i32).abs() as i64;
+
+            // Test Linear
+            pred.set_method(PredictionMethod::Linear);
+            let pred_linear = pred.predict();
+            error_linear += (sample - pred_linear as i32).abs() as i64;
+
+            // Test Quadratic
+            pred.set_method(PredictionMethod::Quadratic);
+            let pred_quad = pred.predict();
+            error_quad += (sample - pred_quad as i32).abs() as i64;
+
+            // Update history for next iteration
+            pred.update(sample);
+        }
+
+        let errors = [
+            (error_none, PredictionMethod::None),
+            (error_prev, PredictionMethod::Previous),
+            (error_linear, PredictionMethod::Linear),
+            (error_quad, PredictionMethod::Quadratic),
+        ];
+
+        errors
+            .iter()
+            .min_by_key(|(err, _)| err)
+            .map(|(_, method)| *method)
+            .unwrap_or(PredictionMethod::Linear)
+    }
+
+    fn encode_balanced(&self, _samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
-        output.push(b'B');
-        output.push(b'A');
-        output.push(b'L');
-        output.push(b'N');
+        output.extend_from_slice(b"BALN");
         output
     }
 
-    fn encode_eco(&self) -> Vec<u8> {
+    fn encode_eco(&self, _samples: &[Sample]) -> Vec<u8> {
         let mut output = Vec::new();
-        output.push(b'E');
-        output.push(b'C');
-        output.push(b'O');
-        output.push(b'O');
+        output.extend_from_slice(b"ECOO");
         output
     }
 
@@ -65,6 +169,97 @@ impl Encoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_encoder_cinema_lossless() {
+        let cfg = Config {
+            quality: Quality::Cinema,
+            sample_rate: 48000,
+            channels: 1,
+            buffer_size: 4096,
+        };
+        let mut encoder = Encoder::new(cfg);
+
+        // Create simple test samples
+        let samples = vec![0.1, 0.2, 0.3, 0.2, 0.1, 0.0, -0.1, -0.2, -0.3, -0.2];
+
+        let encoded = encoder.encode(&samples);
+        assert!(encoded.len() > 0);
+        assert_eq!(&encoded[0..4], b"CINE");
+    }
+
+    #[test]
+    fn test_encoder_decoder_roundtrip() {
+        let cfg = Config {
+            quality: Quality::Cinema,
+            sample_rate: 48000,
+            channels: 1,
+            buffer_size: 4096,
+        };
+        let mut encoder = Encoder::new(cfg);
+        let mut decoder = crate::Decoder::new(cfg);
+
+        let samples = vec![0.1, 0.2, 0.3, 0.2, 0.1, 0.0, -0.1, -0.2, -0.3, -0.2];
+
+        let encoded = encoder.encode(&samples);
+        let decoded = decoder.decode(&encoded);
+
+        // Check that we got the right number of samples
+        assert_eq!(decoded.len(), samples.len());
+
+        // Check that decoded values are close to original (with lossless precision)
+        for (orig, dec) in samples.iter().zip(decoded.iter()) {
+            let error = (orig - dec).abs();
+            assert!(error < 0.01, "Error too large: {} > 0.01", error);
+        }
+    }
+
+    #[test]
+    fn test_encoder_decoder_multiple_chunks() {
+        let cfg = Config {
+            quality: Quality::Cinema,
+            sample_rate: 48000,
+            channels: 1,
+            buffer_size: 4096,
+        };
+        let mut encoder = Encoder::new(cfg);
+        let mut decoder = crate::Decoder::new(cfg);
+
+        // Generate samples for multiple chunks (256 samples per chunk)
+        let mut samples = Vec::new();
+        for i in 0..1000 {
+            let val = ((i as f32 * 0.01).sin() * 0.5);
+            samples.push(val);
+        }
+
+        let encoded = encoder.encode(&samples);
+        println!("Encoded {} bytes for {} samples", encoded.len(), samples.len());
+
+        let decoded = decoder.decode(&encoded);
+        println!("Decoded {} samples", decoded.len());
+
+        assert_eq!(decoded.len(), samples.len());
+
+        // Check error in first 256 samples (first chunk)
+        let mut max_error_chunk1 = 0.0f32;
+        for (i, (orig, dec)) in samples[0..256].iter().zip(decoded[0..256].iter()).enumerate() {
+            let error = (orig - dec).abs();
+            max_error_chunk1 = max_error_chunk1.max(error);
+            if error > 0.01 {
+                println!("Sample {}: orig={:.6}, decoded={:.6}, error={:.6}", i, orig, dec, error);
+            }
+        }
+        println!("Max error in chunk 1 (first 256): {}", max_error_chunk1);
+
+        let mut max_error = 0.0f32;
+        for (orig, dec) in samples.iter().zip(decoded.iter()) {
+            let error = (orig - dec).abs();
+            max_error = max_error.max(error);
+        }
+
+        println!("Max error across {} samples: {}", samples.len(), max_error);
+        assert!(max_error < 0.001, "Max error too large: {} > 0.001", max_error);
+    }
 
     #[test]
     fn test_encoder_creation() {
