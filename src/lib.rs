@@ -11,6 +11,7 @@ pub mod audio;
 pub mod streaming;
 pub mod performance;
 pub mod utils;
+pub mod error;
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -18,6 +19,7 @@ pub mod android;
 pub use codec::{Encoder, Decoder};
 pub use format::MptFile;
 pub use audio::AudioBuffer;
+pub use error::{AudioError, AudioResult, ErrorHandler, RecoveryStrategy};
 
 /// Audio sample type (32-bit floating point)
 pub type Sample = f32;
