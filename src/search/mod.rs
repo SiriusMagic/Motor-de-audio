@@ -1,8 +1,8 @@
-//! Local search engine para búsqueda ultra-rápida de letras
+//! Acceso a módulos dentro de archivo MMPT2 (via offsets en header)
 
 use crate::format::LyricLine;
 
-/// Resultado de búsqueda
+/// Resultado de acceso a lyrics
 #[derive(Debug, Clone)]
 pub struct SearchResult {
     pub timestamp_ms: u32,
@@ -16,18 +16,21 @@ pub struct MatchSpan {
     pub end: usize,
 }
 
-/// Motor de búsqueda local para letras
+/// Motor para acceder a módulos dentro de MMPT2
+///
+/// NO busca en 3000 archivos.
+/// ACCEDE directamente a módulo dentro de 1 archivo usando offset del header.
 pub struct LyricsSearchEngine {
     lyrics: Vec<LyricLine>,
 }
 
 impl LyricsSearchEngine {
-    /// Crear nuevo motor de búsqueda
+    /// Crear desde datos parseados (ya están dentro del archivo)
     pub fn new(lyrics: Vec<LyricLine>) -> Self {
         Self { lyrics }
     }
 
-    /// Buscar en letras (case-insensitive)
+    /// Buscar DENTRO de las letras del archivo actual (case-insensitive, O(n) dentro del archivo)
     pub fn search(&self, query: &str) -> Vec<SearchResult> {
         let query_lower = query.to_lowercase();
         let mut results = Vec::new();

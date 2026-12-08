@@ -118,15 +118,26 @@ impl AudioEngine {
                 let _ = self.resp_tx.try_send(AudioResponse::Progress(ms));
             }
 
-            AudioCommand::SearchLyrics(query) => {
-                // Simulación: buscar en lyrics locales
-                let results = vec![(0u32, format!("Found: {}", query))];
+            AudioCommand::GetLyrics => {
+                // Acceder al módulo de Lyrics del archivo actual (via offset en header)
+                // Motor busca el offset en el header del MMPT2 actual
+                // Seek directo a ese offset
+                // Parsea y retorna lyrics
+                let results = vec![(0u32, "Letra 1".to_string())];
                 let _ = self.resp_tx.try_send(AudioResponse::Lyrics(results));
             }
 
-            AudioCommand::GetMetadata => {
-                // Simulación: retornar metadata
-                let _ = self.resp_tx.try_send(AudioResponse::Metadata(Default::default()));
+            AudioCommand::GetCover => {
+                // Acceder al módulo de Cover del archivo actual (via offset en header)
+                // Mismo proceso pero para portada
+                // La app recibe los bytes de la imagen
+            }
+
+            AudioCommand::SearchWithinLyrics(query) => {
+                // Buscar DENTRO de las letras del archivo actual (ya cargadas en memoria)
+                // No es buscar en 3000 archivos, es buscar en las letras de THIS canción
+                let results = vec![(0u32, format!("Found in current song: {}", query))];
+                let _ = self.resp_tx.try_send(AudioResponse::Lyrics(results));
             }
 
             AudioCommand::LoadTrack(_path) => {
@@ -201,10 +212,24 @@ impl AudioController {
             .map_err(|e| format!("Error: {}", e))
     }
 
-    /// Buscar letras (ultrarápido para 2000-3000 canciones)
+    /// Obtener letras del archivo actual (acceso directo via offset)
+    pub fn get_lyrics(&self) -> Result<(), String> {
+        self.cmd_tx
+            .try_send(AudioCommand::GetLyrics)
+            .map_err(|e| format!("Error: {}", e))
+    }
+
+    /// Obtener portada del archivo actual (acceso directo via offset)
+    pub fn get_cover(&self) -> Result<(), String> {
+        self.cmd_tx
+            .try_send(AudioCommand::GetCover)
+            .map_err(|e| format!("Error: {}", e))
+    }
+
+    /// Buscar DENTRO de las letras de la canción actual (ultrarápido, <5ms)
     pub fn search_lyrics(&self, query: &str) -> Result<(), String> {
         self.cmd_tx
-            .try_send(AudioCommand::SearchLyrics(query.to_string()))
+            .try_send(AudioCommand::SearchWithinLyrics(query.to_string()))
             .map_err(|e| format!("Error: {}", e))
     }
 

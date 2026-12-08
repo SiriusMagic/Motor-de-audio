@@ -24,9 +24,10 @@ pub enum AudioCommand {
     Stop,
     Seek(u32), // milliseconds
 
-    // Búsqueda
-    SearchLyrics(String),
-    GetMetadata,
+    // Acceso a módulos (via offset en header)
+    GetLyrics,         // Acceder al módulo de Lyrics del archivo actual
+    GetCover,          // Acceder al módulo de Cover del archivo actual
+    SearchWithinLyrics(String), // Buscar DENTRO de las letras del archivo actual
 
     // Conexión
     Connect,
