@@ -32,11 +32,12 @@ env_logger = "0.11"
 
 # Android FFI (optional)
 jni = { version = "0.21", optional = true }
+lazy_static = { version = "1.4", optional = true }
 
 [features]
 default = ["std"]
 std = []
-android = ["jni"]
+android = ["jni", "lazy_static"]
 gpu-acceleration = []
 simd = ["packed_simd"]
 async-runtime = ["tokio"]
