@@ -1,16 +1,16 @@
-//! MPT4.5 file header
+//! MPT4.5 file header (legacy, being replaced by MMPT2)
 
-use crate::Quality;
+use crate::CompressionMode;
 
-/// MPT4.5 file header
+/// MPT4.5 file header (legacy)
 #[derive(Debug, Clone)]
 pub struct FileHeader {
     /// Magic number: "MPT4"
     pub magic: [u8; 4],
     /// Version: 5
     pub version: u8,
-    /// Quality category
-    pub quality: Quality,
+    /// Compression mode
+    pub quality: CompressionMode,
     /// Sample rate
     pub sample_rate: u32,
     /// Number of channels
@@ -23,7 +23,7 @@ pub struct FileHeader {
 
 impl FileHeader {
     /// Create new file header
-    pub fn new(quality: Quality, sample_rate: u32, channels: u8) -> Self {
+    pub fn new(quality: CompressionMode, sample_rate: u32, channels: u8) -> Self {
         Self {
             magic: *b"MPT4",
             version: 5,
@@ -65,9 +65,9 @@ impl FileHeader {
         }
 
         let quality = match data[5] {
-            0 => Quality::Cinema,
-            1 => Quality::Balanced,
-            2 => Quality::EcoBattery,
+            0x00 => CompressionMode::HiFi,
+            0x01 => CompressionMode::Balanced,
+            0x02 => CompressionMode::EcoBattery,
             _ => return None,
         };
 
@@ -88,29 +88,19 @@ impl FileHeader {
     }
 }
 
-impl Quality {
-    fn as_u8(self) -> u8 {
-        match self {
-            Quality::Cinema => 0,
-            Quality::Balanced => 1,
-            Quality::EcoBattery => 2,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_header_roundtrip() {
-        let header = FileHeader::new(Quality::Balanced, 44100, 2);
+        let header = FileHeader::new(CompressionMode::Balanced, 44100, 2);
         let bytes = header.to_bytes();
         let decoded = FileHeader::from_bytes(&bytes).unwrap();
 
         assert_eq!(decoded.magic, *b"MPT4");
         assert_eq!(decoded.version, 5);
-        assert_eq!(decoded.quality, Quality::Balanced);
+        assert_eq!(decoded.quality, CompressionMode::Balanced);
         assert_eq!(decoded.sample_rate, 44100);
         assert_eq!(decoded.channels, 2);
     }

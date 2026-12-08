@@ -1,6 +1,7 @@
 //! Streaming decoder for progressive playback
 
-use crate::{Decoder, Sample};
+use crate::codec::Decoder;
+use crate::Sample;
 
 /// Streaming decoder that processes frames progressively
 pub struct StreamingDecoder {
