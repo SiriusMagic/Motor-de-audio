@@ -2,11 +2,13 @@
 
 pub mod simd;
 pub mod threading;
-pub mod profiler;
 pub mod gpu;
+pub mod simd_opt;
+pub mod benchmarks;
 
-pub use profiler::Profiler;
 pub use gpu::{GPUContext, GPUCapability, RealtimeOptimizer};
+pub use simd_opt::{SimdQuantizer, SimdMotionEstimator, SimdPredictor, SimdDct};
+pub use benchmarks::{CodecBenchmark, BenchmarkResult};
 
 /// Performance profiling metrics
 #[derive(Debug, Clone, Default)]
