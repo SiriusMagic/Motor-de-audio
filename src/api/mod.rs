@@ -2,7 +2,8 @@
 
 pub mod channels;
 
-use crate::CompressionMode;
+use crate::{CompressionMode, PlaybackMode};
+use crate::audio::EqPreset;
 use std::path::PathBuf;
 
 /// Comandos que la aplicación envía al motor
@@ -12,6 +13,10 @@ pub enum AudioCommand {
     SetMode(CompressionMode),
     SetVolume(f32),
     SetPlaybackSpeed(f32),
+    SetPlaybackMode(PlaybackMode),
+    SetSleepTimer(u32), // milliseconds (0 para desactivar)
+    SetEqPreset(EqPreset),
+    SetLoudnessNormalization(bool), // true para activar
 
     // Transporte
     SetTransport(TransportMode),
@@ -50,10 +55,15 @@ pub struct PlaybackStatus {
     pub current_ms: u32,
     pub total_ms: u32,
     pub mode: CompressionMode,
+    pub playback_mode: PlaybackMode,
     pub transport: TransportMode,
     pub device: Option<String>,
     pub volume: f32,
     pub playback_speed: f32,
+    pub sleep_timer_ms: u32,     // 0 = no timer
+    pub sleep_timer_remaining_ms: u32, // tiempo restante
+    pub eq_preset: EqPreset,
+    pub loudness_normalization_enabled: bool,
 }
 
 impl Default for PlaybackStatus {
@@ -63,10 +73,15 @@ impl Default for PlaybackStatus {
             current_ms: 0,
             total_ms: 0,
             mode: CompressionMode::Balanced,
+            playback_mode: PlaybackMode::Normal,
             transport: TransportMode::Local,
             device: None,
             volume: 1.0,
             playback_speed: 1.0,
+            sleep_timer_ms: 0,
+            sleep_timer_remaining_ms: 0,
+            eq_preset: EqPreset::Flat,
+            loudness_normalization_enabled: false,
         }
     }
 }
@@ -77,7 +92,9 @@ pub enum AudioResponse {
     // Estado
     StatusChanged(PlaybackStatus),
     ModeChanged(CompressionMode),
+    PlaybackModeChanged(PlaybackMode),
     TransportChanged(TransportMode),
+    SleepTimerUpdate(u32), // ms remaining
 
     // Datos
     Lyrics(Vec<(u32, String)>), // [(timestamp_ms, text), ...]
