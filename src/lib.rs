@@ -44,6 +44,15 @@ pub enum CompressionMode {
     EcoBattery = 0x02,
 }
 
+/// Modo de reproducción / Caso de uso
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaybackMode {
+    /// Normal: Sin restricciones de volumen
+    Normal = 0x00,
+    /// Dormilón: Volumen limitado a 10% + timer de apagado
+    Sleep = 0x01,
+}
+
 impl CompressionMode {
     /// Crear desde byte
     pub fn from_byte(b: u8) -> Result<Self> {

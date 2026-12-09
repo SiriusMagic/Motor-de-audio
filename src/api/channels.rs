@@ -1,7 +1,8 @@
 //! Canales lockfree para comunicación app ↔ motor
 
 use crate::api::{AudioCommand, AudioResponse, PlaybackStatus, TransportMode};
-use crate::CompressionMode;
+use crate::{CompressionMode, PlaybackMode};
+use crate::audio::{LoudnessNormalizer, ThreeBandEq, EqPreset};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use crossbeam_channel::{bounded, Receiver, Sender, TryRecvError};
@@ -14,6 +15,8 @@ pub struct AudioEngine {
     resp_tx: Sender<AudioResponse>,
     state: Arc<AtomicU32>,
     playback_status: PlaybackStatus,
+    eq: ThreeBandEq,
+    loudness_normalizer: LoudnessNormalizer,
 }
 
 impl AudioEngine {
@@ -29,6 +32,8 @@ impl AudioEngine {
             resp_tx,
             state: state.clone(),
             playback_status: PlaybackStatus::default(),
+            eq: ThreeBandEq::default(),
+            loudness_normalizer: LoudnessNormalizer::default(),
         };
 
         let controller = AudioController {
@@ -42,6 +47,8 @@ impl AudioEngine {
 
     /// Thread principal del motor (corre en background)
     pub fn run(&mut self) {
+        const TICK_INTERVAL_MS: u32 = 10; // Countdown cada 10ms
+
         loop {
             // Try-recv sin bloquear (non-blocking poll)
             match self.cmd_rx.try_recv() {
@@ -60,6 +67,9 @@ impl AudioEngine {
 
             // Simular envío a transporte actual
             self.stream_audio();
+
+            // Countdown timer para Dormilón mode
+            self.update_sleep_timer(TICK_INTERVAL_MS);
 
             // Yield para no saturar CPU
             std::thread::yield_now();
@@ -152,6 +162,37 @@ impl AudioEngine {
                 self.playback_status.device = None;
                 let _ = self.resp_tx.try_send(AudioResponse::Disconnected);
             }
+
+            AudioCommand::SetPlaybackMode(mode) => {
+                self.playback_status.playback_mode = mode;
+                let _ = self.resp_tx.try_send(AudioResponse::PlaybackModeChanged(mode));
+            }
+
+            AudioCommand::SetSleepTimer(ms) => {
+                self.playback_status.sleep_timer_ms = ms;
+                self.playback_status.sleep_timer_remaining_ms = ms;
+                if ms > 0 {
+                    self.playback_status.playback_mode = PlaybackMode::Sleep;
+                } else {
+                    self.playback_status.playback_mode = PlaybackMode::Normal;
+                }
+                let _ = self.resp_tx.try_send(AudioResponse::SleepTimerUpdate(ms));
+            }
+
+            AudioCommand::SetEqPreset(preset) => {
+                self.eq = ThreeBandEq::with_preset(preset);
+                self.playback_status.eq_preset = preset;
+                let _ = self.resp_tx.try_send(AudioResponse::StatusChanged(
+                    self.playback_status.clone(),
+                ));
+            }
+
+            AudioCommand::SetLoudnessNormalization(enabled) => {
+                self.playback_status.loudness_normalization_enabled = enabled;
+                let _ = self.resp_tx.try_send(AudioResponse::StatusChanged(
+                    self.playback_status.clone(),
+                ));
+            }
         }
     }
 
@@ -165,6 +206,41 @@ impl AudioEngine {
     fn stream_audio(&mut self) {
         // Simular envío a transporte
         // En producción: enviar a Bluetooth, WiFi, etc
+        // Aplicar volumen limitado si está en Sleep mode
+        let _ = self.get_effective_volume();
+    }
+
+    fn update_sleep_timer(&mut self, tick_ms: u32) {
+        if self.playback_status.playback_mode == PlaybackMode::Sleep
+            && self.playback_status.sleep_timer_remaining_ms > 0
+        {
+            self.playback_status.sleep_timer_remaining_ms =
+                self.playback_status.sleep_timer_remaining_ms.saturating_sub(tick_ms);
+
+            // Enviar update cada 1 segundo (cada 100 ticks de 10ms)
+            if self.playback_status.sleep_timer_remaining_ms % 1000 == 0 {
+                let _ = self.resp_tx.try_send(AudioResponse::SleepTimerUpdate(
+                    self.playback_status.sleep_timer_remaining_ms,
+                ));
+            }
+
+            // Si se acabó el timer, pausar reproducción
+            if self.playback_status.sleep_timer_remaining_ms == 0 {
+                self.playback_status.is_playing = false;
+                self.playback_status.playback_mode = PlaybackMode::Normal;
+                let _ = self.resp_tx.try_send(AudioResponse::StatusChanged(
+                    self.playback_status.clone(),
+                ));
+            }
+        }
+    }
+
+    fn get_effective_volume(&self) -> f32 {
+        let base_volume = self.playback_status.volume;
+        match self.playback_status.playback_mode {
+            PlaybackMode::Sleep => (base_volume * 0.1).min(0.1), // Máximo 10%
+            PlaybackMode::Normal => base_volume,
+        }
     }
 }
 
@@ -268,6 +344,35 @@ impl AudioController {
             .map_err(|e| format!("Error: {}", e))
     }
 
+    /// Set playback mode (Normal / Sleep)
+    pub fn set_playback_mode(&self, mode: PlaybackMode) -> Result<(), String> {
+        self.cmd_tx
+            .try_send(AudioCommand::SetPlaybackMode(mode))
+            .map_err(|e| format!("Error: {}", e))
+    }
+
+    /// Set sleep timer (ms, 0 para desactivar)
+    /// Automáticamente activa Sleep mode
+    pub fn set_sleep_timer(&self, ms: u32) -> Result<(), String> {
+        self.cmd_tx
+            .try_send(AudioCommand::SetSleepTimer(ms))
+            .map_err(|e| format!("Error: {}", e))
+    }
+
+    /// Set EQ preset (Flat, Vocals, Bass, Treble)
+    pub fn set_eq_preset(&self, preset: EqPreset) -> Result<(), String> {
+        self.cmd_tx
+            .try_send(AudioCommand::SetEqPreset(preset))
+            .map_err(|e| format!("Error: {}", e))
+    }
+
+    /// Enable/disable loudness normalization
+    pub fn set_loudness_normalization(&self, enabled: bool) -> Result<(), String> {
+        self.cmd_tx
+            .try_send(AudioCommand::SetLoudnessNormalization(enabled))
+            .map_err(|e| format!("Error: {}", e))
+    }
+
     /// Poll respuestas del motor (no bloquea)
     /// Llamar desde el UI thread cada 100ms
     pub fn poll_responses(&self) -> Vec<AudioResponse> {
@@ -325,5 +430,66 @@ mod tests {
         let (_engine, controller) = AudioEngine::new();
 
         assert!(controller.search_lyrics("love").is_ok());
+    }
+
+    #[test]
+    fn test_sleep_mode_volume_limit() {
+        let (mut engine, controller) = AudioEngine::new();
+
+        // Set full volume
+        assert!(controller.set_volume(1.0).is_ok());
+        engine.handle_command(AudioCommand::SetVolume(1.0f32));
+
+        // Enable Sleep mode
+        assert!(controller.set_playback_mode(PlaybackMode::Sleep).is_ok());
+        engine.handle_command(AudioCommand::SetPlaybackMode(PlaybackMode::Sleep));
+
+        // Volumen efectivo debe estar limitado a 10%
+        let effective_vol = engine.get_effective_volume();
+        assert!(effective_vol <= 0.1);
+    }
+
+    #[test]
+    fn test_sleep_timer_countdown() {
+        let (mut engine, controller) = AudioEngine::new();
+
+        // Set 30 second timer
+        assert!(controller.set_sleep_timer(30000).is_ok());
+        engine.handle_command(AudioCommand::SetSleepTimer(30000));
+
+        // Initial state
+        assert_eq!(engine.playback_status.sleep_timer_remaining_ms, 30000);
+        assert_eq!(engine.playback_status.playback_mode, PlaybackMode::Sleep);
+
+        // Simulate 10 ticks (100ms)
+        for _ in 0..10 {
+            engine.update_sleep_timer(10);
+        }
+
+        // Timer should have decremented
+        assert_eq!(engine.playback_status.sleep_timer_remaining_ms, 29900);
+    }
+
+    #[test]
+    fn test_sleep_timer_stops_playback() {
+        let (mut engine, controller) = AudioEngine::new();
+
+        // Start playing
+        assert!(controller.play().is_ok());
+        engine.handle_command(AudioCommand::Play);
+        assert!(engine.playback_status.is_playing);
+
+        // Set 100ms timer
+        assert!(controller.set_sleep_timer(100).is_ok());
+        engine.handle_command(AudioCommand::SetSleepTimer(100));
+
+        // Simulate timer expiry (100 ticks de 1ms)
+        for _ in 0..100 {
+            engine.update_sleep_timer(1);
+        }
+
+        // Should have stopped playback and exited Sleep mode
+        assert!(!engine.playback_status.is_playing);
+        assert_eq!(engine.playback_status.playback_mode, PlaybackMode::Normal);
     }
 }

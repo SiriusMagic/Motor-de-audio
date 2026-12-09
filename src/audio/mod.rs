@@ -3,9 +3,13 @@
 pub mod buffer;
 pub mod resampler;
 pub mod dsp;
+pub mod loudness;
+pub mod eq;
 
 pub use buffer::AudioBuffer;
 pub use resampler::Resampler;
+pub use loudness::LoudnessNormalizer;
+pub use eq::{EqPreset, ThreeBandEq};
 
 use crate::Sample;
 
