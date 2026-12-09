@@ -1,4 +1,4 @@
-//! MMPT2 audio codec + MMPT5 video codec
+//! MMPT2 audio codec + MMPT5 video codec + GOSBIN-Audio (100% proprietary)
 
 pub mod encoder;
 pub mod decoder;
@@ -10,6 +10,7 @@ pub mod eco;
 pub mod lossy;
 pub mod hifi_codec;
 pub mod video;
+pub mod audio_proprietary;
 
 pub use encoder::Encoder;
 pub use decoder::Decoder;
