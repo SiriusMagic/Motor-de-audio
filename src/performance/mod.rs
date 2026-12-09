@@ -3,10 +3,12 @@
 pub mod simd;
 pub mod threading;
 pub mod gpu;
+pub mod gpu_accel;
 pub mod simd_opt;
 pub mod benchmarks;
 
 pub use gpu::{GPUContext, GPUCapability, RealtimeOptimizer};
+pub use gpu_accel::{GpuContext, GpuDct, GpuMotionEstimator, GpuBuffer};
 pub use simd_opt::{SimdQuantizer, SimdMotionEstimator, SimdPredictor, SimdDct};
 pub use benchmarks::{CodecBenchmark, BenchmarkResult};
 
