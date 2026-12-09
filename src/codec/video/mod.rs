@@ -12,6 +12,7 @@ pub mod motion;
 pub mod encoder;
 pub mod decoder;
 pub mod simd_dct;
+pub mod p_frame;
 
 pub use dct::*;
 pub use huffman::*;
@@ -19,3 +20,4 @@ pub use motion::*;
 pub use encoder::*;
 pub use decoder::*;
 pub use simd_dct::*;
+pub use p_frame::{PFrameEncoder, PFrameDecoder};
