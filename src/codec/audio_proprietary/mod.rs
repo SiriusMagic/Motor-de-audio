@@ -5,10 +5,15 @@
 
 pub mod rice;
 pub mod predictor;
+pub mod mdct;
+pub mod psychoacoustic;
 pub mod hifi_codec;
 pub mod balanced_codec;
 pub mod eco_codec;
 
 pub use rice::{RiceEncoder, RiceDecoder};
 pub use predictor::LinearPredictor;
+pub use mdct::MDCTTransform;
+pub use psychoacoustic::PsychoacousticModel;
 pub use hifi_codec::{HiFiEncoder, HiFiDecoder};
+pub use balanced_codec::{BalancedEncoder, BalancedDecoder};
