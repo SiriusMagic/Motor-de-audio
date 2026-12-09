@@ -20,9 +20,6 @@ pub mod memory;
 pub mod android;
 pub mod storage;
 
-#[cfg(feature = "android")]
-pub mod android;
-
 pub use format::mmpt2::*;
 pub use errors::{Error, Result};
 pub use api::channels::{AudioEngine, AudioController};
