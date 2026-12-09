@@ -17,3 +17,4 @@ pub use mdct::MDCTTransform;
 pub use psychoacoustic::PsychoacousticModel;
 pub use hifi_codec::{HiFiEncoder, HiFiDecoder};
 pub use balanced_codec::{BalancedEncoder, BalancedDecoder};
+pub use eco_codec::{EcoEncoder, EcoDecoder};
