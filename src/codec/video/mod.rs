@@ -11,9 +11,11 @@ pub mod huffman;
 pub mod motion;
 pub mod encoder;
 pub mod decoder;
+pub mod simd_dct;
 
 pub use dct::*;
 pub use huffman::*;
 pub use motion::*;
 pub use encoder::*;
 pub use decoder::*;
+pub use simd_dct::*;
