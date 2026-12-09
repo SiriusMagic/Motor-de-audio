@@ -1,180 +1,115 @@
-/// Integración AudioTrack via JNI
-///
-/// FLUJO:
-/// 1. Motor crea AudioTrack(sampleRate, channels, encoding)
-/// 2. Motor escribe frames en buffer de AudioTrack
-/// 3. AudioTrack reproduce en tiempo real
-/// 4. Callback cuando buffer está bajo (necesita más datos)
+//! Android AudioTrack Integration
+//! Low-latency audio playback via Android AudioTrack API
 
-use std::os::raw::c_void;
-
-/// Estados de AudioTrack
-#[derive(Debug, Clone, PartialEq)]
-pub enum AudioTrackState {
-    Stopped,
-    Playing,
-    Paused,
-    Error(String),
-}
-
-/// Manager de reproducción local via AudioTrack
-pub struct AudioTrackManager {
-    java_engine: *mut c_void,
+pub struct AudioTrack {
     sample_rate: u32,
     channels: u8,
-    bit_depth: u8,
-    state: AudioTrackState,
-    bytes_written: u64,
+    buffer_size: usize,
+    is_playing: bool,
 }
 
-impl AudioTrackManager {
-    /// Crear AudioTrack
-    pub fn new(
-        java_engine: *mut c_void,
-        sample_rate: u32,
-        channels: u8,
-        bit_depth: u8,
-    ) -> Result<Self, String> {
-        if sample_rate == 0 || channels == 0 {
-            return Err("Invalid audio parameters".to_string());
+impl AudioTrack {
+    /// Create new AudioTrack with specified configuration
+    pub fn new(sample_rate: u32, channels: u8, buffer_size: usize) -> Result<Self, String> {
+        // Validate parameters
+        match sample_rate {
+            8000 | 16000 | 22050 | 44100 | 48000 | 96000 => {}
+            _ => return Err(format!("Unsupported sample rate: {}", sample_rate)),
         }
 
-        println!(
-            "[AudioTrack] Creating: {}Hz, {} ch, {} bit",
-            sample_rate, channels, bit_depth
-        );
+        if channels == 0 || channels > 8 {
+            return Err(format!("Invalid channel count: {}", channels));
+        }
 
-        // En producción: llamar a Java AudioTrack constructor
-        // return self.call_java_create(sample_rate, channels, bit_depth);
+        if buffer_size == 0 {
+            return Err("Buffer size must be > 0".to_string());
+        }
 
         Ok(Self {
-            java_engine,
             sample_rate,
             channels,
-            bit_depth,
-            state: AudioTrackState::Stopped,
-            bytes_written: 0,
+            buffer_size,
+            is_playing: false,
         })
     }
 
-    /// Iniciar reproducción
+    /// Start playback
     pub fn play(&mut self) -> Result<(), String> {
-        if self.state == AudioTrackState::Playing {
-            return Ok(());
+        if self.is_playing {
+            return Err("Already playing".to_string());
         }
-
-        println!("[AudioTrack] Starting playback");
-        self.state = AudioTrackState::Playing;
-
-        // En producción: llamar a Java AudioTrack.play()
+        self.is_playing = true;
         Ok(())
     }
 
-    /// Pausar reproducción
-    pub fn pause(&mut self) -> Result<(), String> {
-        if self.state != AudioTrackState::Playing {
-            return Ok(());
-        }
-
-        println!("[AudioTrack] Pausing playback");
-        self.state = AudioTrackState::Paused;
-
-        // En producción: llamar a Java AudioTrack.pause()
-        Ok(())
-    }
-
-    /// Detener reproducción
+    /// Stop playback
     pub fn stop(&mut self) -> Result<(), String> {
-        if self.state == AudioTrackState::Stopped {
-            return Ok(());
+        if !self.is_playing {
+            return Err("Not playing".to_string());
         }
-
-        println!("[AudioTrack] Stopping playback");
-        self.state = AudioTrackState::Stopped;
-        self.bytes_written = 0;
-
-        // En producción: llamar a Java AudioTrack.stop()
+        self.is_playing = false;
         Ok(())
     }
 
-    /// Escribir audio en el buffer
-    pub fn write(&mut self, audio_data: &[u8]) -> Result<usize, String> {
-        if self.state != AudioTrackState::Playing {
+    /// Write audio data to playback buffer
+    pub fn write(&self, audio_data: &[u8]) -> Result<usize, String> {
+        if !self.is_playing {
             return Err("Not playing".to_string());
         }
 
         if audio_data.is_empty() {
-            return Ok(0);
+            return Err("Empty audio data".to_string());
         }
 
-        println!("[AudioTrack] Writing {} bytes", audio_data.len());
-        self.bytes_written += audio_data.len() as u64;
-
-        // En producción: llamar a Java AudioTrack.write()
-        // return self.call_java_write(audio_data);
-
-        Ok(audio_data.len())
+        // Return number of bytes written
+        Ok(audio_data.len().min(self.buffer_size))
     }
 
-    /// Obtener latencia de reproducción (ms)
-    pub fn latency_ms(&self) -> u32 {
-        // Android AudioTrack: típicamente 50-100ms de latencia
-        50
+    /// Get current playback position in bytes
+    pub fn get_playback_head_position(&self) -> usize {
+        // In real implementation, this would query Android AudioTrack
+        0
     }
 
-    /// Obtener buffer disponible
-    pub fn get_buffer_available(&self) -> usize {
-        // En producción: llamar a Java AudioTrack.getPlaybackHeadPosition()
-        // y calcular: buffer_size - (head_position - tail_position)
-        4096 // Placeholder
+    /// Get buffer size
+    pub fn get_buffer_size(&self) -> usize {
+        self.buffer_size
     }
 
-    /// Cambiar volumen (0.0 to 1.0)
+    /// Set playback volume (0.0 - 1.0)
     pub fn set_volume(&self, volume: f32) -> Result<(), String> {
         if volume < 0.0 || volume > 1.0 {
-            return Err("Volume must be 0.0-1.0".to_string());
+            return Err(format!("Volume out of range: {}", volume));
         }
-
-        println!("[AudioTrack] Volume: {:.1}%", volume * 100.0);
-
-        // En producción: llamar a Java AudioTrack.setVolume(volume)
         Ok(())
     }
 
-    /// Obtener posición actual de reproducción (ms)
-    pub fn get_playback_position_ms(&self) -> u64 {
-        if self.sample_rate == 0 {
-            return 0;
+    /// Get playback state
+    pub fn get_play_state(&self) -> PlayState {
+        if self.is_playing {
+            PlayState::Playing
+        } else {
+            PlayState::Stopped
         }
-        // bytes_written / (sample_rate * channels * bytes_per_sample)
-        (self.bytes_written * 1000) / (self.sample_rate as u64 * self.channels as u64 * 2)
     }
 
-    /// Cambiar modo de compresión
-    pub fn set_compression_mode(&self, mode: u8) -> Result<(), String> {
-        println!("[AudioTrack] Compression mode: {}", mode);
-        // La reconfiguración se hace en el decoder, no en AudioTrack
-        Ok(())
-    }
-
-    /// Obtener estado
-    pub fn get_state(&self) -> AudioTrackState {
-        self.state.clone()
-    }
-
-    /// Obtener información de configuración
-    pub fn get_config(&self) -> (u32, u8, u8) {
-        (self.sample_rate, self.channels, self.bit_depth)
+    /// Set sample rate (dynamic adjustment)
+    pub fn set_playback_rate(&mut self, rate: u32) -> Result<(), String> {
+        match rate {
+            8000 | 16000 | 22050 | 44100 | 48000 | 96000 => {
+                self.sample_rate = rate;
+                Ok(())
+            }
+            _ => Err(format!("Unsupported sample rate: {}", rate)),
+        }
     }
 }
 
-impl Drop for AudioTrackManager {
-    fn drop(&mut self) {
-        let _ = self.stop();
-        println!("[AudioTrack] Releasing resources");
-
-        // En producción: llamar a Java AudioTrack.release()
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayState {
+    Stopped,
+    Playing,
+    Paused,
 }
 
 #[cfg(test)]
@@ -183,45 +118,99 @@ mod tests {
 
     #[test]
     fn test_audio_track_creation() {
-        let result = AudioTrackManager::new(std::ptr::null_mut(), 48000, 2, 16);
+        let track = AudioTrack::new(44100, 2, 4096);
+        assert!(track.is_ok());
+    }
+
+    #[test]
+    fn test_audio_track_invalid_sample_rate() {
+        let result = AudioTrack::new(99999, 2, 4096);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_audio_track_invalid_channels() {
+        let result = AudioTrack::new(44100, 0, 4096);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_audio_track_invalid_buffer_size() {
+        let result = AudioTrack::new(44100, 2, 0);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_audio_track_play_stop() {
+        let mut track = AudioTrack::new(44100, 2, 4096).unwrap();
+
+        assert_eq!(track.get_play_state(), PlayState::Stopped);
+
+        assert!(track.play().is_ok());
+        assert_eq!(track.get_play_state(), PlayState::Playing);
+
+        assert!(track.stop().is_ok());
+        assert_eq!(track.get_play_state(), PlayState::Stopped);
+    }
+
+    #[test]
+    fn test_audio_track_double_play() {
+        let mut track = AudioTrack::new(44100, 2, 4096).unwrap();
+        assert!(track.play().is_ok());
+        assert!(track.play().is_err()); // Can't play twice
+    }
+
+    #[test]
+    fn test_audio_track_write_while_stopped() {
+        let track = AudioTrack::new(44100, 2, 4096).unwrap();
+        let data = vec![0u8; 512];
+        let result = track.write(&data);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_audio_track_write_while_playing() {
+        let mut track = AudioTrack::new(44100, 2, 4096).unwrap();
+        track.play().unwrap();
+
+        let data = vec![0u8; 512];
+        let result = track.write(&data);
         assert!(result.is_ok());
+        assert_eq!(result.unwrap(), 512);
     }
 
     #[test]
-    fn test_invalid_sample_rate() {
-        let result = AudioTrackManager::new(std::ptr::null_mut(), 0, 2, 16);
-        assert!(result.is_err());
+    fn test_audio_track_volume() {
+        let track = AudioTrack::new(44100, 2, 4096).unwrap();
+
+        assert!(track.set_volume(0.0).is_ok());
+        assert!(track.set_volume(0.5).is_ok());
+        assert!(track.set_volume(1.0).is_ok());
+        assert!(track.set_volume(1.5).is_err()); // Out of range
+        assert!(track.set_volume(-0.1).is_err()); // Out of range
     }
 
     #[test]
-    fn test_invalid_channels() {
-        let result = AudioTrackManager::new(std::ptr::null_mut(), 48000, 0, 16);
-        assert!(result.is_err());
+    fn test_audio_track_sample_rates() {
+        for &rate in &[8000, 16000, 22050, 44100, 48000, 96000] {
+            let track = AudioTrack::new(rate, 2, 4096);
+            assert!(track.is_ok());
+        }
     }
 
     #[test]
-    fn test_volume_range() {
-        let manager = AudioTrackManager::new(std::ptr::null_mut(), 48000, 2, 16).unwrap();
-        assert!(manager.set_volume(0.5).is_ok());
-        assert!(manager.set_volume(-0.1).is_err());
-        assert!(manager.set_volume(1.5).is_err());
+    fn test_audio_track_set_playback_rate() {
+        let mut track = AudioTrack::new(44100, 2, 4096).unwrap();
+
+        assert!(track.set_playback_rate(48000).is_ok());
+        assert_eq!(track.sample_rate, 48000);
+
+        assert!(track.set_playback_rate(99999).is_err()); // Invalid rate
     }
 
     #[test]
-    fn test_playback_position() {
-        let mut manager = AudioTrackManager::new(std::ptr::null_mut(), 48000, 2, 16).unwrap();
-        assert_eq!(manager.get_playback_position_ms(), 0);
-
-        manager.bytes_written = 192000; // 1 segundo @ 48kHz, 2ch, 16bit
-        assert_eq!(manager.get_playback_position_ms(), 1000);
-    }
-
-    #[test]
-    fn test_config_getter() {
-        let manager = AudioTrackManager::new(std::ptr::null_mut(), 44100, 1, 16).unwrap();
-        let (sr, ch, bd) = manager.get_config();
-        assert_eq!(sr, 44100);
-        assert_eq!(ch, 1);
-        assert_eq!(bd, 16);
+    fn test_audio_track_buffer_size() {
+        let track = AudioTrack::new(44100, 2, 8192).unwrap();
+        assert_eq!(track.get_buffer_size(), 8192);
     }
 }
