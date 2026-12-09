@@ -1,4 +1,4 @@
-//! MMPT2 codec - encoder and decoder implementation
+//! MMPT2 audio codec + MMPT5 video codec
 
 pub mod encoder;
 pub mod decoder;
@@ -9,6 +9,7 @@ pub mod modes;
 pub mod eco;
 pub mod lossy;
 pub mod hifi_codec;
+pub mod video;
 
 pub use encoder::Encoder;
 pub use decoder::Decoder;
