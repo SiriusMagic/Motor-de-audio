@@ -1,12 +1,14 @@
-//! Streaming audio decoder and buffer management
+//! Streaming audio + video decoder with synchronization
 
 pub mod decoder_stream;
 pub mod buffering;
 pub mod realtime;
+pub mod sync;
 
 pub use decoder_stream::StreamingDecoder;
 pub use buffering::AdaptiveBuffer;
 pub use realtime::RealtimeStream;
+pub use sync::{SyncClock, JitterBuffer};
 
 /// Streaming state
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
