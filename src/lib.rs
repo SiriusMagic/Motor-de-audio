@@ -8,6 +8,7 @@
 
 pub mod format;
 pub mod gosbi;
+pub mod io;
 pub mod codec;
 pub mod audio;
 pub mod streaming;
