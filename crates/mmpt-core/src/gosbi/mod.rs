@@ -160,7 +160,10 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
 
     let bps = bits as u32;
     let mut r = BitReader::new(&bytes[HEADER_LEN..]);
-    let mut samples = vec![0i32; total];
+    // No se reserva `total` de antemano: la cabecera puede declarar 2^31 muestras
+    // con datos que no existen (ver fuzz_gosbi). La memoria crece solo con los
+    // bloques que de verdad se decodifican; si el flujo se acaba, es error.
+    let mut samples: Vec<i32> = Vec::new();
     let mut done = 0usize;
     while done < frames as usize {
         let len = FRAME.min(frames as usize - done);
@@ -169,13 +172,15 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
         } else {
             (0..ch).map(|_| subframe::read(&mut r, len, bps)).collect::<Result<_, _>>()?
         };
+        samples.reserve(len * ch);
         for i in 0..len {
-            for (c, chan) in block.iter().enumerate() {
-                samples[(done + i) * ch + c] = chan[i] as i32;
+            for chan in block.iter() {
+                samples.push(chan[i] as i32);
             }
         }
         done += len;
     }
+    debug_assert_eq!(samples.len(), total);
     Ok(Pcm { sample_rate, channels, bits, samples })
 }
 
@@ -327,5 +332,20 @@ mod tests {
             copy[at] ^= 1 << ((s >> 8) % 8);
             let _ = decode(&copy);
         }
+    }
+}
+
+#[cfg(test)]
+mod huge_header_tests {
+    use super::*;
+
+    /// Regresión (fuzz_gosbi): una cabecera que declara millones de frames con
+    /// un flujo corto debe dar error enseguida, sin reservar memoria por lo declarado.
+    #[test]
+    fn declared_frames_beyond_stream_are_an_error_not_an_allocation() {
+        let pcm = Pcm { sample_rate: 44_100, channels: 2, bits: 16, samples: vec![1, 2, 3, 4] };
+        let mut bytes = encode(&pcm).unwrap();
+        bytes[12..20].copy_from_slice(&(1u64 << 30).to_le_bytes());
+        assert!(decode(&bytes).is_err());
     }
 }

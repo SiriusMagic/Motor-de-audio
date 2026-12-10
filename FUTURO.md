@@ -75,7 +75,7 @@ referencia exacta cuando existe.
 | Pieza | Estado | Notas |
 |---|---|---|
 | Suite de pruebas de `mmpt-core` (38) | ✅ | Pasa completa, sin dependencias. |
-| Fuzzing con `cargo-fuzz` (FLAC, GSBI, MMPT2) | ⬜ | Requiere nightly; es la siguiente tarea de seguridad. |
+| Fuzzing con `cargo-fuzz` (FLAC, GSBI, WAV, contenedor) | ✅ | `crates/mmpt-core/fuzz/`. Encontró: GSBI reservaba la memoria declarada en la cabecera (hasta 8 GB con 2^31 muestras). Corregido: la memoria crece con los bloques decodificados; prueba de regresión. |
 | Sin `unsafe` fuera de la capa FFI | ⬜ | Auditar cuando se limpie el código existente. |
 | Eliminar código muerto y duplicados | ✅ | Hecho en la limpieza: el motor antiguo sale del árbol y queda en la rama `archivo-antes-limpieza`. |
 
@@ -97,7 +97,7 @@ referencia exacta cuando existe.
 2. ✅ MDCT propia.
 3. ✅ Lector FLAC propio.
 4. ✅ Lector WAV propio (PCM 8/16/24/32 bits; referencia contra ffmpeg, truncado y bytes alterados).
-5. ⬜ Fuzzing de FLAC, GSBI y MMPT2 (harness con `cargo-fuzz`).
+5. ✅ Fuzzing de FLAC, GSBI, WAV y contenedor MMPT (`crates/mmpt-core/fuzz`, `cargo-fuzz` con nightly). 120 s por objetivo, sin fallos tras corregir GSBI (ver abajo).
 6. ⬜ Recorte de dependencias del núcleo (de 104 a lo indispensable).
 
 **Fase B: audio con pérdida**

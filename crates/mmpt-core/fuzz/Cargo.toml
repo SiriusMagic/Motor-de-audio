@@ -1,0 +1,41 @@
+[package]
+name = "mmpt-core-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Crate aparte: las herramientas de fuzzing no entran en las dependencias de mmpt-core.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.mmpt-core]
+path = ".."
+
+[[bin]]
+name = "fuzz_flac"
+path = "fuzz_targets/fuzz_flac.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_gosbi"
+path = "fuzz_targets/fuzz_gosbi.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_wav"
+path = "fuzz_targets/fuzz_wav.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_container"
+path = "fuzz_targets/fuzz_container.rs"
+test = false
+doc = false
