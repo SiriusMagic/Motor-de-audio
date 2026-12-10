@@ -1,22 +1,32 @@
-# 🎵 Motor de Audio - Codec MPT4.5
+# 🎵 GOSBIN Motor - 100% Proprietary Audio/Video Codec
 
-**High-Performance Audio Codec for Streaming & Mobile Platforms**
+**Production-Ready Codec System for Streaming & Mobile Platforms**
 
-Production-ready audio codec written in pure Rust with zero garbage collection overhead. Supports three distinct quality categories optimized for different use cases.
+Complete audio/video codec system written in pure Rust with zero garbage collection overhead and zero external dependencies. Supports three audio quality modes and three video frame types optimized for different use cases.
 
 ```
-╔════════════════════════════════════════════════════════════════╗
-║ CINEMA (0)        │ BALANCED (1)      │ ECO-BATTERY (2)      ║
-╠════════════════════════════════════════════════════════════════╣
-║ 460 kbps          │ 192 kbps          │ 48 kbps              ║
-║ Lossless          │ Lossy             │ Ultra-low            ║
-║ 48 kHz, Stereo    │ 44.1 kHz, Stereo  │ 22.05 kHz, Mono      ║
-║ 3.4x compression  │ 3.8x compression  │ 6.5x compression     ║
-║ Error: 0.00003    │ Error: 0.0005     │ Error: 0.027         ║
-║                   │                   │                      ║
-║ 86 MB/hour        │ 86 MB/hour        │ 49 MB/hour           ║
-║ Almacenamiento    │ Streaming en vivo │ Batería baja         ║
-╚════════════════════════════════════════════════════════════════╝
+┌────────────────────────────────────────────────────────────────┐
+│ AUDIO CODEC (MMPT2)                                            │
+├────────────────────────────────────────────────────────────────┤
+│ Hi-Fi (0)         │ Balanced (1)     │ ECO (2)              │
+├────────────────────────────────────────────────────────────────┤
+│ 320+ kbps         │ 192 kbps         │ 64 kbps              │
+│ Lossless          │ Lossy Perceptual │ Ultra-Low Bitrate    │
+│ 48 kHz, Stereo    │ 44.1 kHz, Stereo │ 22.05 kHz, Mono      │
+│ Predictive Coding │ MDCT + Psycho    │ CELP + Motion Est.   │
+│ Error: 0.00003    │ Error: 0.0005    │ Error: 0.027         │
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│ VIDEO CODEC (MMPT5)                                            │
+├────────────────────────────────────────────────────────────────┤
+│ I-Frame           │ P-Frame          │ B-Frame              │
+├────────────────────────────────────────────────────────────────┤
+│ Intra Coding      │ Motion Predict   │ Bidirectional Pred   │
+│ DCT Transform     │ from Past        │ from Past + Future   │
+│ Huffman Entropy   │ SAD Block Match  │ Dual Motion Vectors  │
+│ Self-Contained    │ Lower Bitrate    │ Lowest Bitrate       │
+└────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -61,35 +71,45 @@ cargo build --release --example demo_app
 ```
 Motor-de-audio/
 ├── src/
-│   ├── codec/              # Core codec implementation
-│   │   ├── encoder.rs      # MPT4.5 encoders (Cinema/Balanced/EcoBattery)
-│   │   ├── decoder.rs      # MPT4.5 decoders
-│   │   ├── predictor.rs    # Predictive coding
-│   │   ├── entropy.rs      # Rice/Golomb entropy encoding
-│   │   ├── lossy.rs        # Psychoacoustic quantization
-│   │   └── eco.rs          # Ultra-low bitrate quantization
-│   ├── format/             # File format & metadata
-│   │   ├── header.rs       # MPT4 file header
-│   │   ├── metadata.rs     # ID3-like metadata tags
-│   │   └── frame.rs        # Frame structure
-│   ├── audio/              # Audio processing
-│   │   ├── buffer.rs       # Ring buffers (lockfree)
-│   │   ├── resampler.rs    # Audio resampling
-│   │   └── dsp.rs          # DSP filters
-│   ├── streaming/          # Real-time streaming
-│   │   ├── buffering.rs    # Adaptive buffering
-│   │   ├── decoder_stream.rs # Streaming decoder
-│   │   └── realtime.rs     # Real-time optimization
-│   ├── performance/        # Performance optimization
-│   │   ├── simd.rs         # SIMD operations
-│   │   ├── threading.rs    # Multi-threading (Rayon)
-│   │   ├── profiler.rs     # Performance profiling
-│   │   └── gpu.rs          # GPU acceleration stubs
-│   ├── converter/          # Audio file conversion
-│   │   ├── mod.rs          # Converter API
-│   │   └── wav.rs          # WAV file support
-│   ├── error.rs            # Error handling & recovery
-│   └── lib.rs              # Library root
+│   ├── codec/
+│   │   ├── audio_proprietary/  # GOSBIN Audio (Hi-Fi/Balanced/ECO)
+│   │   │   ├── hifi_codec.rs   # Lossless predictive coding
+│   │   │   ├── balanced_codec.rs # MDCT + psychoacoustic
+│   │   │   ├── eco_codec.rs    # CELP ultra-low bitrate
+│   │   │   ├── mdct.rs         # Modified DCT transform
+│   │   │   ├── psychoacoustic.rs # Hearing model
+│   │   │   └── entropy.rs      # Rice/Huffman coding
+│   │   └── video/              # GOSBIN Video (I/P/B-frames)
+│   │       ├── dct.rs          # 8×8 DCT transform
+│   │       ├── huffman.rs      # Entropy coding
+│   │       ├── motion.rs       # SAD motion estimation
+│   │       ├── encoder.rs      # Video encoder
+│   │       ├── i_frame.rs      # Intra-only frames
+│   │       ├── p_frame.rs      # Predictive frames
+│   │       └── b_frame.rs      # Bidirectional frames
+│   ├── android/                # Android Integration
+│   │   ├── jni_audio.rs        # JNI audio bindings
+│   │   ├── jni_video.rs        # JNI video bindings
+│   │   └── audio_track.rs      # AudioTrack playback
+│   ├── storage/                # Storage Layer
+│   │   ├── flac_handler.rs     # FLAC container
+│   │   ├── mkv_handler.rs      # Matroska container
+│   │   ├── metadata.rs         # Metadata framework
+│   │   └── versioning.rs       # Git-like versioning
+│   ├── performance/            # Optimization
+│   │   ├── simd_opt.rs         # SSE2 vectorization
+│   │   ├── gpu_accel.rs        # Vulkan acceleration
+│   │   └── benchmarks.rs       # Throughput profiling
+│   ├── streaming/              # Real-time streaming
+│   │   ├── buffering.rs        # Adaptive buffering
+│   │   ├── sync.rs             # Audio/video sync
+│   │   └── realtime.rs         # Low-latency optimization
+│   ├── converter/              # Format conversion
+│   │   ├── mod.rs              # MMPT2/MMPT5 conversion
+│   │   └── wav.rs              # WAV file support
+│   ├── format/                 # File format
+│   │   └── mmpt2.rs            # MMPT2 specification
+│   └── lib.rs                  # Library root
 ├── examples/
 │   └── demo_app.rs         # Interactive demo application
 ├── benches/

@@ -22,7 +22,7 @@
 ```
 ╔════════════════════════════════════════╗
 ║   Motor de Audio - Demo App v0.1.0    ║
-║        MPT4.5 Codec Converter         ║
+║        GOSBIN Motor (MMPT2/MMPT5) Codec Converter         ║
 ╚════════════════════════════════════════╝
 
 ┌─ MAIN MENU ────────────────────────────┐
@@ -58,7 +58,7 @@ sudo apt-get install ffmpeg
 ffmpeg -i cancion.mp3 -acodec pcm_s32le -ar 48000 cancion.wav
 ```
 
-### **Paso 2: Convertir WAV a MPT4.5**
+### **Paso 2: Convertir WAV a GOSBIN Motor (MMPT2/MMPT5)**
 
 ```bash
 # Ejecutar demo app
@@ -67,7 +67,7 @@ ffmpeg -i cancion.mp3 -acodec pcm_s32le -ar 48000 cancion.wav
 # Seleccionar opción 2 (Convert Single File)
 # Ingresar: cancion.wav
 # Seleccionar calidad (1-3)
-# Resultado: cancion.mpt4
+# Resultado: cancion.GOSBIN
 ```
 
 ---
@@ -108,10 +108,10 @@ Tamaño:         ~49 MB/hora
 ```
 Mi Música/
 ├── cancion1.wav          → (original)
-├── cancion1.mpt4         ✅ (convertido - Cinema)
+├── cancion1.GOSBIN         ✅ (convertido - Cinema)
 ├── cancion2.mp3          → (original MP3)
 ├── cancion2.wav          → (convertido FFmpeg)
-├── cancion2.mpt4         ✅ (convertido - Balanced)
+├── cancion2.GOSBIN         ✅ (convertido - Balanced)
 └── ...
 ```
 
@@ -208,7 +208,7 @@ done
 # Calidad: 2 (Balanced)
 ```
 
-**Resultado**: Todos los audios convertidos a `.mpt4` en la misma carpeta ✅
+**Resultado**: Todos los audios convertidos a `.GOSBIN` en la misma carpeta ✅
 
 ---
 
