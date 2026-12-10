@@ -96,7 +96,7 @@ referencia exacta cuando existe.
 1. ✅ GSBI sin pérdida.
 2. ✅ MDCT propia.
 3. ✅ Lector FLAC propio.
-4. ⬜ Lector WAV propio.
+4. ✅ Lector WAV propio (PCM 8/16/24/32 bits; referencia contra ffmpeg, truncado y bytes alterados).
 5. ⬜ Fuzzing de FLAC, GSBI y MMPT2 (harness con `cargo-fuzz`).
 6. ⬜ Recorte de dependencias del núcleo (de 104 a lo indispensable).
 
