@@ -101,18 +101,20 @@ pub fn read(r: &mut BitReader, len: usize, bps: u32) -> Result<Vec<i64>, GsbErro
     for (i, &res) in residuals.iter().enumerate() {
         let n = order + i;
         let pred = predict(&x, n, &coefs, shift);
-        x.push(res + pred);
+        x.push(res.wrapping_add(pred));
     }
     Ok(x)
 }
 
 /// Predicción de `x[n]` con los coeficientes cuantizados.
 fn predict(x: &[i64], n: usize, coefs: &[i64], shift: u32) -> i64 {
+    // Aritmética envolvente: con datos corruptos no debe haber pánico (solo valores absurdos,
+    // que las comprobaciones posteriores rechazan). Con datos válidos el resultado es exacto.
     let mut acc: i64 = 0;
     for (j, &c) in coefs.iter().enumerate() {
-        acc += c * x[n - 1 - j];
+        acc = acc.wrapping_add(c.wrapping_mul(x[n - 1 - j]));
     }
-    acc >> shift
+    acc.checked_shr(shift).unwrap_or(0)
 }
 
 /// Residuos de `x` (desde la muestra `order`); `None` si alguno no cabe en el formato.

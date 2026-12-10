@@ -42,6 +42,7 @@ referencia exacta cuando existe.
 | **Lector FLAC propio** (decodificación desde la especificación) | ✅ | `src/io/flac.rs` | Exacto frente a ffmpeg en 16 y 24 bits, mono y estéreo. CRC-8/16. Sin `panic` con datos malformados. |
 | Hi-Fi de MMPT2 enrutado a GSBI | ✅ | `src/codec/encoder.rs` | Sin pérdida; 5× en estéreo sobre PCM 16 bits. |
 | Prueba de robustez (bytes alterados, sin pánico) | ✅ | `src/io/flac.rs` | Primer paso; **no** sustituye al fuzzing. |
+| Robustez de GSBI (corrección de desbordamiento con datos corruptos) | ✅ | `src/gosbi/subframe.rs` | La prueba de bytes alterados del contenedor encontró un `panic` (suma sin envolver). Corregido con aritmética envolvente; con datos válidos no cambia nada. |
 | Lector **WAV** propio | ⬜ | — | Sencillo; primer candidato tras esta fase. |
 | Modo con pérdida **Balanceado** (MDCT + modelo psicoacústico propio) | 🟡 | `src/codec/audio_proprietary/balanced_codec.rs` | Usa la MDCT nueva; falta cuantización perceptual real y medir calidad. |
 | Modo **ECO** | 🟡 | `src/codec/audio_proprietary/eco_codec.rs` | Hoy prototipo: estéreo a 0.0 dB de SNR. Hay que rehacerlo. |
@@ -61,6 +62,7 @@ referencia exacta cuando existe.
 |---|---|---|
 | Formato MMPT2 actual (cabecera de 64 bytes, módulos) | 🟡 | Funciona para Hi-Fi; sin validación completa de módulos. |
 | Perfil sobre Matroska o ISOBMFF | ❓ | Reproducible por herramientas externas; más trabajo de demux. |
+| **Contenedor MMPT v1** (un solo formato para audio y vídeo, con pistas) | ✅ | `src/container.rs` | Escritor y lector en memoria, pistas audio/vídeo, códec GSBI decodificable, índice al final, validación de todos los desplazamientos. 8 pruebas, incluida robustez. Especificación en §7. |
 
 ### 2.4 Calidad y seguridad
 
@@ -146,3 +148,81 @@ referencia exacta cuando existe.
 - Vorbis, MP4: especificaciones públicas, solo para entender estructura.
 - Symphonia (MPL-2.0): leída para arquitectura. No se copió código.
   Ningún archivo del motor viene de él.
+
+---
+
+## 7. Contenedor MMPT v1 (un solo formato)
+
+**Por qué:** hoy hay formatos sueltos (MP4 para leer, MPT4 para escribir, MMPT2 y MMPT5 sin
+terminar). Un solo contenedor propio significa un solo lector, un solo juego de pruebas de
+robustez y un solo fuzzing, para Stone, Stone Video, Grabadora y Archivos.
+
+**Lo que NO cambia:** los vídeos del teléfono y de otras apps siguen siendo MP4. Ese lector se
+conserva. Lo que se unifica es la interfaz: un solo pipeline de decodificación que recibe paquetes
+de pistas, venga el archivo de MP4 o de MMPT.
+
+### 7.1 Disposición del archivo
+
+```
+[cabecera  16 bytes]
+[datos de la pista 0][datos de la pista 1]...      (cada pista, en orden)
+[índice    24 bytes por pista]                      (al final)
+```
+
+Cabecera (16 bytes, little-endian):
+
+| Campo | Tamaño | Valor |
+|---|---|---|
+| Firma | 4 | `MMPT` |
+| Versión | 1 | `1` |
+| Reservado | 1 | `0` |
+| Número de pistas | 2 | u16 |
+| Desplazamiento del índice | 8 | u64, absoluto |
+
+Entrada del índice (24 bytes por pista):
+
+| Campo | Tamaño | Notas |
+|---|---|---|
+| Tipo | 1 | 1 = audio, 2 = vídeo |
+| Códec | 1 | ver 7.2 |
+| Canales | 1 | solo audio |
+| Bits | 1 | solo audio |
+| Frecuencia | 4 | Hz, solo audio |
+| Desplazamiento de datos | 8 | u64, absoluto, dentro de la zona de datos |
+| Longitud de datos | 8 | bytes |
+
+### 7.2 Códecs
+
+| Id | Códec | Estado |
+|---|---|---|
+| 1 | GSBI (audio sin pérdida) | ✅ decodifica |
+| 2 | MDCT propia (audio con pérdida) | ⬜ reservado |
+| 3 | MMPT5 (vídeo propio) | ⬜ reservado, sin medir |
+| 4 a 127 | futuros códecs propios | reservado |
+| 128 a 255 | sin asignar | un lector antiguo los lista y no los decodifica |
+
+Un identificador desconocido **no** impide abrir el archivo: se lista y se devuelve
+`UnsupportedCodec`. Así un lector viejo sigue funcionando con archivos nuevos.
+
+### 7.3 Reglas de seguridad
+
+- Todo desplazamiento y longitud se comprueba contra el tamaño del archivo antes de usarse, con
+  aritmética comprobada (sin desbordamientos).
+- Los datos de cada pista deben caer entre la cabecera y el índice.
+- Un archivo corrupto devuelve `ContainerError`. Nunca `panic`.
+- El fuzzing (pendiente) se hace sobre `Container::open` y `decode_audio`.
+
+### 7.4 Compatibilidad
+
+- Archivos `.mpt4` existentes: se leen con el códec antiguo hasta que se conviertan. Después se
+  retira `motor-audio`.
+- MMPT2 (cabecera de 64 bytes del apartado «Formato de archivo MMPT2») queda **superado** por este
+  contenedor para archivos nuevos. Su código se conserva hasta que no haya referencias.
+
+### 7.5 Orden de trabajo
+
+1. ✅ Contenedor v1 con GSBI (`src/container.rs`).
+2. ⬜ Stone escribe MMPT v1 en vez de MPT4 (solo Hi-Fi, con GSBI).
+3. ⬜ Interfaz común de pistas (MP4 y MMPT detrás de la misma API).
+4. ⬜ Balanceado (MDCT) como códec 2.
+5. ⬜ MMPT5 como códec 3, solo cuando se mida de ida y vuelta.
