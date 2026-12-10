@@ -33,26 +33,30 @@ referencia exacta cuando existe.
 
 ## 2. Estado actual
 
+> Tras la limpieza de 2026-12-10 el repositorio contiene solo `crates/mmpt-core`. El código anterior
+> (prototipos de códec, app Android previa, scripts de APK) está en la rama `archivo-antes-limpieza`.
+> Las filas tachadas describen lo retirado.
+
 ### 2.1 Núcleo de audio
 
 | Pieza | Estado | Dónde | Notas |
 |---|---|---|---|
-| Códec sin pérdida **GSBI** (LPC + Rice particionado + estéreo adaptable) | ✅ | `src/gosbi/` | 12 pruebas. Medido: 28 % menor que el MPT4 actual en música real; a la par con FLAC nivel 8. |
-| **MDCT propia** en Rust (DCT-IV por FFT, ventana KBD, TDAC exacto) | ✅ | `src/codec/audio_proprietary/mdct.rs` | Reemplaza la versión O(N²). 7 pruebas: reconstrucción exacta y Parseval. |
-| **Lector FLAC propio** (decodificación desde la especificación) | ✅ | `src/io/flac.rs` | Exacto frente a ffmpeg en 16 y 24 bits, mono y estéreo. CRC-8/16. Sin `panic` con datos malformados. |
-| Hi-Fi de MMPT2 enrutado a GSBI | ✅ | `src/codec/encoder.rs` | Sin pérdida; 5× en estéreo sobre PCM 16 bits. |
-| Prueba de robustez (bytes alterados, sin pánico) | ✅ | `src/io/flac.rs` | Primer paso; **no** sustituye al fuzzing. |
-| Robustez de GSBI (corrección de desbordamiento con datos corruptos) | ✅ | `src/gosbi/subframe.rs` | La prueba de bytes alterados del contenedor encontró un `panic` (suma sin envolver). Corregido con aritmética envolvente; con datos válidos no cambia nada. |
+| Códec sin pérdida **GSBI** (LPC + Rice particionado + estéreo adaptable) | ✅ | `crates/mmpt-core/src/gosbi/` | 12 pruebas. Medido: 28 % menor que el MPT4 actual en música real; a la par con FLAC nivel 8. |
+| **MDCT propia** en Rust (DCT-IV por FFT, ventana KBD, TDAC exacto) | ✅ | `crates/mmpt-core/src/dsp/mdct.rs` | Reemplaza la versión O(N²). 7 pruebas: reconstrucción exacta y Parseval. |
+| **Lector FLAC propio** (decodificación desde la especificación) | ✅ | `crates/mmpt-core/src/flac.rs` | Exacto frente a ffmpeg en 16 y 24 bits, mono y estéreo. CRC-8/16. Sin `panic` con datos malformados. |
+| ~~Hi-Fi de MMPT2 enrutado a GSBI~~ | 🗑️ | Retirado con el código antiguo; el contenedor MMPT v1 lo sustituye. |
+| Prueba de robustez (bytes alterados, sin pánico) |
+| Robustez de GSBI (corrección de desbordamiento con datos corruptos) | ✅ | `crates/mmpt-core/src/gosbi/subframe.rs` | La prueba de bytes alterados del contenedor encontró un `panic` (suma sin envolver). Corregido con aritmética envolvente; con datos válidos no cambia nada. |
 | Lector **WAV** propio | ⬜ | — | Sencillo; primer candidato tras esta fase. |
-| Modo con pérdida **Balanceado** (MDCT + modelo psicoacústico propio) | 🟡 | `src/codec/audio_proprietary/balanced_codec.rs` | Usa la MDCT nueva; falta cuantización perceptual real y medir calidad. |
-| Modo **ECO** | 🟡 | `src/codec/audio_proprietary/eco_codec.rs` | Hoy prototipo: estéreo a 0.0 dB de SNR. Hay que rehacerlo. |
+| ~~Modo con pérdida **Balanceado**~~ | 🗑️ | Retirado en la limpieza: prototipo sin medir. Recuperable en la rama `archivo-antes-limpieza`. |
+| ~~Modo **ECO**~~ | 🗑️ | Retirado en la limpieza (prototipo con 0.0 dB en estéreo). Se rehará sobre `dsp/`. |
 | Modos Hi-Fi / Balanceado / ECO como opciones de usuario | ❓ | — | Propuesta: dos opciones visibles (sin pérdida y compacta). |
 
 ### 2.2 Vídeo (MMPT5)
 
 | Pieza | Estado | Notas |
 |---|---|---|
-| DCT de vídeo propia (`codec/video/dct.rs`) | ⬜ | Hay que reescribirla con el mismo método que la MDCT (FFT, sin dependencias) y medir. |
+| ~~DCT de vídeo propia~~ | 🗑️ | Retirada con el código antiguo. Se medirá de nuevo como códec 3 del contenedor. |
 | Ciclo I/P/B | ⬜ | Sin medir todavía. |
 | Vídeo: propio (MMPT5) o AV1 | ❓ | AV1 tiene un pool de patentes (VDP). Propio evita el pool pero exige patentes propias o tiempo de validación. |
 
@@ -60,25 +64,25 @@ referencia exacta cuando existe.
 
 | Pieza | Estado | Notas |
 |---|---|---|
-| Formato MMPT2 actual (cabecera de 64 bytes, módulos) | 🟡 | Funciona para Hi-Fi; sin validación completa de módulos. |
+| ~~Formato MMPT2 actual~~ | 🗑️ | Superado por el contenedor MMPT v1 (§7). |
 | Perfil sobre Matroska o ISOBMFF | ❓ | Reproducible por herramientas externas; más trabajo de demux. |
-| **Contenedor MMPT v1** (un solo formato para audio y vídeo, con pistas) | ✅ | `src/container.rs` | Escritor y lector en memoria, pistas audio/vídeo, códec GSBI decodificable, índice al final, validación de todos los desplazamientos. 8 pruebas, incluida robustez. Especificación en §7. |
+| **Contenedor MMPT v1** (un solo formato para audio y vídeo, con pistas) | ✅ | `crates/mmpt-core/src/container.rs` | Escritor y lector en memoria, pistas audio/vídeo, códec GSBI decodificable, índice al final, validación de todos los desplazamientos. 8 pruebas, incluida robustez. Especificación en §7. |
 
 ### 2.4 Calidad y seguridad
 
 | Pieza | Estado | Notas |
 |---|---|---|
-| Suite de pruebas (287) | ✅ | Pasa completa. |
+| Suite de pruebas de `mmpt-core` (38) | ✅ | Pasa completa, sin dependencias. |
 | Fuzzing con `cargo-fuzz` (FLAC, GSBI, MMPT2) | ⬜ | Requiere nightly; es la siguiente tarea de seguridad. |
 | Sin `unsafe` fuera de la capa FFI | ⬜ | Auditar cuando se limpie el código existente. |
-| Eliminar código muerto y duplicados (dos `hifi_codec.rs`, `packed_simd`, etc.) | ⬜ | Parte de la limpieza de dependencias. |
+| Eliminar código muerto y duplicados | ✅ | Hecho en la limpieza: el motor antiguo sale del árbol y queda en la rama `archivo-antes-limpieza`. |
 
 ### 2.5 Licencias y dependencias
 
 | Pieza | Estado | Notas |
 |---|---|---|
 | Inventario de licencias (104 crates) | ✅ | Todos permisivos (MIT, Apache-2.0, BSD, Unlicense, Zlib). Ninguno copyleft. |
-| Recortar dependencias del núcleo | ⬜ | Candidatas: `tokio`, `rayon`, `ndarray`, `packed_simd` (solo nightly), `jni` (fuera del núcleo), `criterion` (solo pruebas). |
+| Recortar dependencias del núcleo | ✅ | `mmpt-core` no tiene ninguna. Las 104 dependencias del motor antiguo salieron con él. |
 | Archivo `LICENSE` del repo | ❓ | El `Cargo.toml` declara MIT, pero no hay archivo. Tu decisión: Apache-2.0 u otra. |
 | Revisión de patentes antes de vender | ⬜ | Necesaria; ver §5. |
 
@@ -221,7 +225,7 @@ Un identificador desconocido **no** impide abrir el archivo: se lista y se devue
 
 ### 7.5 Orden de trabajo
 
-1. ✅ Contenedor v1 con GSBI (`src/container.rs`).
+1. ✅ Contenedor v1 con GSBI (`crates/mmpt-core/src/container.rs`).
 2. ⬜ Stone escribe MMPT v1 en vez de MPT4 (solo Hi-Fi, con GSBI).
 3. ⬜ Interfaz común de pistas (MP4 y MMPT detrás de la misma API).
 4. ⬜ Balanceado (MDCT) como códec 2.

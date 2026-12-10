@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Motor de Audio</string>
-    <string name="title_activity_main">Motor de Audio Demo</string>
-    <string name="browse_folder">Browse &amp; Convert Folder</string>
-    <string name="convert_file">Convert Single File</string>
-    <string name="about">About Motor de Audio</string>
-    <string name="exit">Exit</string>
-</resources>

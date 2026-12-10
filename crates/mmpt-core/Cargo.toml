@@ -1,0 +1,9 @@
+[package]
+name = "mmpt-core"
+version = "0.1.0"
+edition = "2021"
+description = "Núcleo propio de audio y contenedor MMPT. Sin dependencias externas."
+publish = false
+
+# Sin dependencias: cada línea que se añada aquí es una licencia más que auditar.
+[dependencies]
