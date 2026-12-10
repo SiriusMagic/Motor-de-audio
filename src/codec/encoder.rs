@@ -36,45 +36,22 @@ impl Encoder {
     /// Lossless Hi-Fi encoding with predictive coding + entropy coding
     /// Encode PCM samples to MMPT2 (Hi-Fi - maximum quality lossless)
     pub fn encode_hifi_lossless(&mut self, samples: &[Sample]) -> Vec<u8> {
-        let mut output = Vec::new();
-
-        // Frame header
-        output.extend_from_slice(b"CINE");
-        output.extend_from_slice(&(samples.len() as u32).to_le_bytes());
-
-        // Convert to i32 (quantized)
-        let quantized: Vec<i32> = samples
-            .iter()
-            .map(|s| (s * 32768.0).clamp(-32768.0, 32767.0) as i32)
-            .collect();
-
-        // Process in subframes for better compression
-        for chunk in quantized.chunks(SUBFRAME_SIZE) {
-            // Find best method and compute residuals
-            let (best_method, residuals) = self.find_best_method_with_residuals(chunk);
-            output.push(best_method as u8);
-
-            // Store number of samples in this subframe
-            output.extend_from_slice(&(residuals.len() as u16).to_le_bytes());
-
-            // Determine optimal Rice parameter
-            let rice = RiceParam::optimal(&residuals);
-
-            // Create entropy encoder and encode
-            let mut entropy = EntropyEncoder::new();
-            entropy.set_rice_param(rice);
-            for &residual in &residuals {
-                entropy.encode(residual);
-            }
-
-            // Store Rice parameter and entropy data
-            output.push(rice.k);
-            let frame_data = entropy.finish();
-            output.extend_from_slice(&(frame_data.len() as u16).to_le_bytes());
-            output.extend_from_slice(&frame_data);
-        }
-
-        output
+        // Hi-Fi = GSBI sin pérdida (16 bits). Las muestras f32 se cuantizan a 16 bits; si ya eran 16 bits, es exacto.
+        let channels = if self.config.channels == 0 || samples.len() % self.config.channels as usize != 0 {
+            1
+        } else {
+            self.config.channels
+        };
+        let pcm = crate::gosbi::Pcm {
+            sample_rate: self.config.sample_rate,
+            channels,
+            bits: 16,
+            samples: samples
+                .iter()
+                .map(|s| (s * 32768.0).round().clamp(-32768.0, 32767.0) as i32)
+                .collect(),
+        };
+        crate::gosbi::encode(&pcm).unwrap_or_default()
     }
 
     /// Find best prediction method and compute residuals
@@ -258,7 +235,25 @@ mod tests {
 
         let encoded = encoder.encode(&samples);
         assert!(encoded.len() > 0);
-        assert_eq!(&encoded[0..4], b"CINE");
+        assert_eq!(&encoded[0..4], b"GSBI");
+    }
+
+    #[test]
+    fn hifi_round_trip_is_exact_for_16_bit_values() {
+        let cfg = Config {
+            compression_mode: crate::CompressionMode::HiFi,
+            sample_rate: 44100,
+            channels: 2,
+            bit_depth: 16,
+            buffer_size: 4096,
+        };
+        // Valores ya de 16 bits: deben volver idénticos.
+        let samples: Vec<f32> = (0..20_000)
+            .map(|i| ((i as f32 * 0.01).sin() * 30_000.0).round() / 32768.0)
+            .collect();
+        let bytes = Encoder::new(cfg.clone()).encode(&samples);
+        let back = crate::codec::Decoder::new(cfg).decode(&bytes);
+        assert_eq!(back, samples);
     }
 
     #[test]

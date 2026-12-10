@@ -27,6 +27,9 @@ impl Decoder {
 
         // Identify format marker
         match &bitstream[0..4] {
+            b"GSBI" => crate::gosbi::decode(bitstream)
+                .map(|pcm| pcm.samples.iter().map(|&v| v as f32 / 32768.0).collect())
+                .unwrap_or_default(),
             b"CINE" => self.decode_cinema_lossless(bitstream),
             b"BALN" => self.decode_balanced(bitstream),
             b"ECOO" => self.decode_eco(bitstream),
