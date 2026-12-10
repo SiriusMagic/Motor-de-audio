@@ -1,0 +1,148 @@
+# Futuro del motor: plan y estado
+
+Este documento dice hacia dónde va el motor, qué ya existe y qué falta. Se
+actualiza con cada hito.
+
+Leyenda: ✅ hecho y probado · 🟡 en curso · ⬜ pendiente · ❓ requiere decisión tuya
+
+---
+
+## 1. Objetivo
+
+1. **Código 100% propio.** Ninguna dependencia de terceros en el núcleo del
+   motor: ni bibliotecas de códecs, ni demuxers, ni transformadas copiadas.
+   Lo que se toma de fuera es **solo lectura de especificaciones públicas**
+   (tipo «sala limpia»), nunca código.
+2. **Cero dependencias con licencia en el núcleo.** Hoy el motor arrastra
+   104 crates (todos permisivos, ninguno copyleft), y se recortarán hasta que
+   el núcleo no dependa de ninguno.
+3. **Lenguaje rápido y sin recolector de basura.** Rust en todo el núcleo.
+   Ninguna capa en Java, Kotlin ni otro lenguaje con GC dentro del camino de
+   audio o vídeo.
+4. **Seguro por construcción.** Sin `unsafe` salvo en la capa FFI, con
+   pruebas de robustez (y fuzzing) en todo lo que lee datos de fuera.
+5. **Patentes.** Ningún formato con pool de regalías como base. Esto no es lo
+   mismo que «sin riesgo legal»: ver §5.
+
+Principio de ejecución: **primero las bases** (audio sin pérdida, transformada,
+lectura de formatos), después lo que depende de ellas (lossy, vídeo,
+contenedor). Cada pieza nueva entra con pruebas que comparan contra una
+referencia exacta cuando existe.
+
+---
+
+## 2. Estado actual
+
+### 2.1 Núcleo de audio
+
+| Pieza | Estado | Dónde | Notas |
+|---|---|---|---|
+| Códec sin pérdida **GSBI** (LPC + Rice particionado + estéreo adaptable) | ✅ | `src/gosbi/` | 12 pruebas. Medido: 28 % menor que el MPT4 actual en música real; a la par con FLAC nivel 8. |
+| **MDCT propia** en Rust (DCT-IV por FFT, ventana KBD, TDAC exacto) | ✅ | `src/codec/audio_proprietary/mdct.rs` | Reemplaza la versión O(N²). 7 pruebas: reconstrucción exacta y Parseval. |
+| **Lector FLAC propio** (decodificación desde la especificación) | ✅ | `src/io/flac.rs` | Exacto frente a ffmpeg en 16 y 24 bits, mono y estéreo. CRC-8/16. Sin `panic` con datos malformados. |
+| Hi-Fi de MMPT2 enrutado a GSBI | ✅ | `src/codec/encoder.rs` | Sin pérdida; 5× en estéreo sobre PCM 16 bits. |
+| Prueba de robustez (bytes alterados, sin pánico) | ✅ | `src/io/flac.rs` | Primer paso; **no** sustituye al fuzzing. |
+| Lector **WAV** propio | ⬜ | — | Sencillo; primer candidato tras esta fase. |
+| Modo con pérdida **Balanceado** (MDCT + modelo psicoacústico propio) | 🟡 | `src/codec/audio_proprietary/balanced_codec.rs` | Usa la MDCT nueva; falta cuantización perceptual real y medir calidad. |
+| Modo **ECO** | 🟡 | `src/codec/audio_proprietary/eco_codec.rs` | Hoy prototipo: estéreo a 0.0 dB de SNR. Hay que rehacerlo. |
+| Modos Hi-Fi / Balanceado / ECO como opciones de usuario | ❓ | — | Propuesta: dos opciones visibles (sin pérdida y compacta). |
+
+### 2.2 Vídeo (MMPT5)
+
+| Pieza | Estado | Notas |
+|---|---|---|
+| DCT de vídeo propia (`codec/video/dct.rs`) | ⬜ | Hay que reescribirla con el mismo método que la MDCT (FFT, sin dependencias) y medir. |
+| Ciclo I/P/B | ⬜ | Sin medir todavía. |
+| Vídeo: propio (MMPT5) o AV1 | ❓ | AV1 tiene un pool de patentes (VDP). Propio evita el pool pero exige patentes propias o tiempo de validación. |
+
+### 2.3 Contenedor (MMPT2)
+
+| Pieza | Estado | Notas |
+|---|---|---|
+| Formato MMPT2 actual (cabecera de 64 bytes, módulos) | 🟡 | Funciona para Hi-Fi; sin validación completa de módulos. |
+| Perfil sobre Matroska o ISOBMFF | ❓ | Reproducible por herramientas externas; más trabajo de demux. |
+
+### 2.4 Calidad y seguridad
+
+| Pieza | Estado | Notas |
+|---|---|---|
+| Suite de pruebas (287) | ✅ | Pasa completa. |
+| Fuzzing con `cargo-fuzz` (FLAC, GSBI, MMPT2) | ⬜ | Requiere nightly; es la siguiente tarea de seguridad. |
+| Sin `unsafe` fuera de la capa FFI | ⬜ | Auditar cuando se limpie el código existente. |
+| Eliminar código muerto y duplicados (dos `hifi_codec.rs`, `packed_simd`, etc.) | ⬜ | Parte de la limpieza de dependencias. |
+
+### 2.5 Licencias y dependencias
+
+| Pieza | Estado | Notas |
+|---|---|---|
+| Inventario de licencias (104 crates) | ✅ | Todos permisivos (MIT, Apache-2.0, BSD, Unlicense, Zlib). Ninguno copyleft. |
+| Recortar dependencias del núcleo | ⬜ | Candidatas: `tokio`, `rayon`, `ndarray`, `packed_simd` (solo nightly), `jni` (fuera del núcleo), `criterion` (solo pruebas). |
+| Archivo `LICENSE` del repo | ❓ | El `Cargo.toml` declara MIT, pero no hay archivo. Tu decisión: Apache-2.0 u otra. |
+| Revisión de patentes antes de vender | ⬜ | Necesaria; ver §5. |
+
+---
+
+## 3. Hoja de ruta
+
+**Fase A: bases (en curso)**
+1. ✅ GSBI sin pérdida.
+2. ✅ MDCT propia.
+3. ✅ Lector FLAC propio.
+4. ⬜ Lector WAV propio.
+5. ⬜ Fuzzing de FLAC, GSBI y MMPT2 (harness con `cargo-fuzz`).
+6. ⬜ Recorte de dependencias del núcleo (de 104 a lo indispensable).
+
+**Fase B: audio con pérdida**
+7. 🟡 Balanceado sobre la MDCT propia, con cuantización perceptual y medición
+   de calidad (SNR y escucha A/B).
+8. ⬜ ECO rehecho (mono correcto, estéreo sin pérdida de canal).
+9. ❓ Decidir la presentación de modos al usuario.
+
+**Fase C: vídeo y contenedor**
+10. ⬜ DCT de vídeo propia y ciclo I/P/B medido.
+11. ❓ Decidir vídeo propio frente a AV1.
+12. ❓ Decidir contenedor propio frente a Matroska/ISOBMFF.
+
+**Fase D: integración en Stone y familia**
+13. ⬜ Migrar Stone desde MPT4 al motor nuevo.
+14. ⬜ Retirar MPT4 por completo cuando el motor nuevo pase las pruebas.
+15. ❓ Carpeta compartida: `Descargas/Gosbi` o `Descargas/model/gosbi/stone`.
+16. ⬜ Grabadora escribe en la carpeta compartida.
+
+---
+
+## 4. Reglas del proyecto
+
+- **Sin código copiado de terceros.** Se puede leer la especificación pública
+  y se puede leer código ajeno para entender la arquitectura, pero la
+  implementación se escribe desde la especificación. Si algo se toma de otro
+  proyecto como idea, se anota aquí.
+- **Sin dependencias nuevas en el núcleo** sin justificarlas en este documento.
+- **Cada decodificador de datos externos** debe tener: pruebas contra una
+  referencia exacta cuando exista, prueba de datos truncados y prueba de bytes
+  alterados sin pánico.
+- **Herramientas externas solo como oráculo de pruebas** (por ejemplo, ffmpeg
+  para generar fixtures), nunca en tiempo de ejecución ni en la app.
+- **Sin reescribir historial** en ramas compartidas.
+
+---
+
+## 5. Lo que el código no resuelve
+
+- **Patentes ≠ licencias.** Un códec propio puede infringir una patente de
+  terceros aunque no use su código. Los formatos abiertos (FLAC, Opus,
+  AV1) tienen pools de patentes asociados. Reducir ese riesgo es
+  decisión legal, no técnica.
+- **Antes de vender o distribuir** el motor fuera de la familia, hace falta una
+  revisión de patentes con un abogado especializado.
+- Esto no es asesoría legal; es un recordatorio para que la decisión sea
+  informada.
+
+---
+
+## 6. Referencias de diseño (leídas, no copiadas)
+
+- FLAC: especificación pública del formato (lectura y escritura).
+- Vorbis, MP4: especificaciones públicas, solo para entender estructura.
+- Symphonia (MPL-2.0): leída para arquitectura. No se copió código.
+  Ningún archivo del motor viene de él.
