@@ -221,7 +221,8 @@ Un identificador desconocido **no** impide abrir el archivo: se lista y se devue
 - Archivos `.mpt4` existentes: se leen con el códec antiguo hasta que se conviertan. Después se
   retira `motor-audio`.
 - MMPT2 (cabecera de 64 bytes del apartado «Formato de archivo MMPT2») queda **superado** por este
-  contenedor para archivos nuevos. Su código se conserva hasta que no haya referencias.
+  contenedor para archivos nuevos. Su código salió del repositorio en la limpieza de 2026-12-10 y
+  queda en la rama `archivo-antes-limpieza`.
 
 ### 7.5 Orden de trabajo
 
