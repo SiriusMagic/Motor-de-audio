@@ -1,6 +1,6 @@
 # Motor de Audio - Android Integration
 
-High-performance MPT4.5 audio codec for Android applications.
+High-performance GOSBIN Motor (MMPT2/MMPT5) audio codec for Android applications.
 
 ## Quick Start
 
@@ -129,9 +129,9 @@ public class AudioPlayer {
         );
     }
     
-    public void playMPT4Audio(byte[] mpt4Data) {
-        // Decode MPT4.5
-        float[] decoded = decoder.decode(mpt4Data);
+    public void playMPT4Audio(byte[] GOSBINData) {
+        // Decode GOSBIN Motor (MMPT2/MMPT5)
+        float[] decoded = decoder.decode(GOSBINData);
         
         // Convert float to PCM 16-bit
         short[] pcm16 = new short[decoded.length];

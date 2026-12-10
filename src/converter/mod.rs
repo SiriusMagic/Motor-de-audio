@@ -6,12 +6,12 @@ use std::path::Path;
 
 pub mod wav;
 
-/// Convert audio files to MPT4.5 format
+/// Convert audio files to MMPT2/MMPT5 format (GOSBIN Motor)
 pub struct AudioConverter;
 
 impl AudioConverter {
-    /// Convert WAV to MPT4.5 (Cinema quality)
-    pub fn wav_to_mpt4_cinema<P: AsRef<Path>>(
+    /// Convert WAV to MMPT2 (Hi-Fi lossless quality)
+    pub fn wav_to_mmpt2_hifi<P: AsRef<Path>>(
         input_path: P,
         output_path: P,
     ) -> anyhow::Result<()> {
@@ -28,8 +28,8 @@ impl AudioConverter {
         Ok(())
     }
 
-    /// Convert WAV to MPT4.5 (Balanced quality)
-    pub fn wav_to_mpt4_balanced<P: AsRef<Path>>(
+    /// Convert WAV to MMPT2 (Balanced perceptual quality)
+    pub fn wav_to_mmpt2_balanced<P: AsRef<Path>>(
         input_path: P,
         output_path: P,
     ) -> anyhow::Result<()> {
@@ -46,8 +46,8 @@ impl AudioConverter {
         Ok(())
     }
 
-    /// Convert WAV to MPT4.5 (EcoBattery)
-    pub fn wav_to_mpt4_eco<P: AsRef<Path>>(
+    /// Convert WAV to MMPT2 (ECO ultra-low bitrate)
+    pub fn wav_to_mmpt2_eco<P: AsRef<Path>>(
         input_path: P,
         output_path: P,
     ) -> anyhow::Result<()> {
