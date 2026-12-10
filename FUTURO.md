@@ -56,8 +56,10 @@ referencia exacta cuando existe.
 
 | Pieza | Estado | Notas |
 |---|---|---|
-| ~~DCT de vídeo propia~~ | 🗑️ | Retirada con el código antiguo. Se medirá de nuevo como códec 3 del contenedor. |
-| Ciclo I/P/B | ⬜ | Sin medir todavía. |
+| DCT 8x8 ortonormal | 🟡 | `crates/mmpt-core/src/video/dct.rs`. Portada del prototipo; ida y vuelta medida (error ≤ 2). Corregida la escala, que estaba mal (×0,0625). |
+| Huffman con tabla y flujo de bits | 🟡 | `crates/mmpt-core/src/video/huffman.rs`. Ida y vuelta medida. Corregido un choque de códigos de distinta longitud y un desbordamiento al decodificar 32 bits. Las tablas de `get_*_table_luma` son de demostración, no definitivas. |
+| Codificador/decodificador MMPT5 completo | ⬜ | El prototipo archivado no se porta: su decodificador «simplificado» y su `simd_dct` no son SIMD real (escalar con comentario de ejemplo). Se escribe de nuevo, medido de ida y vuelta. |
+| Ciclo I/P/B | ⬜ | Sin medir. El prototipo (`archivo-antes-limpieza`) no tiene prueba de ida y vuelta de vídeo completo. |
 | Vídeo: propio (MMPT5) o AV1 | ❓ | AV1 tiene un pool de patentes (VDP). Propio evita el pool pero exige patentes propias o tiempo de validación. |
 
 ### 2.3 Contenedor (MMPT2)
@@ -105,7 +107,7 @@ referencia exacta cuando existe.
 9. ❓ Decidir la presentación de modos al usuario.
 
 **Fase C: vídeo y contenedor**
-10. ⬜ DCT de vídeo propia y ciclo I/P/B medido.
+10. 🟡 DCT y Huffman de vídeo portadas y medidas (hecho). ⬜ Ciclo I/P/B medido.
 11. ❓ Decidir vídeo propio frente a AV1.
 12. ❓ Decidir contenedor propio frente a Matroska/ISOBMFF.
 
@@ -201,7 +203,7 @@ Entrada del índice (24 bytes por pista):
 |---|---|---|
 | 1 | GSBI (audio sin pérdida) | ✅ decodifica |
 | 2 | MDCT propia (audio con pérdida) | ⬜ reservado |
-| 3 | MMPT5 (vídeo propio) | ⬜ reservado, sin medir |
+| 3 | MMPT5 (vídeo propio) | ⬜ reservado; piezas DCT y Huffman medidas, códec completo sin escribir |
 | 4 a 127 | futuros códecs propios | reservado |
 | 128 a 255 | sin asignar | un lector antiguo los lista y no los decodifica |
 
