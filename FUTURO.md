@@ -98,7 +98,7 @@ referencia exacta cuando existe.
 3. ✅ Lector FLAC propio.
 4. ✅ Lector WAV propio (PCM 8/16/24/32 bits; referencia contra ffmpeg, truncado y bytes alterados).
 5. ✅ Fuzzing de FLAC, GSBI, WAV y contenedor MMPT (`crates/mmpt-core/fuzz`, `cargo-fuzz` con nightly). 120 s por objetivo, sin fallos tras corregir GSBI (ver abajo).
-6. ⬜ Recorte de dependencias del núcleo (de 104 a lo indispensable).
+6. ✅ Recorte de dependencias del núcleo: `mmpt-core` tiene cero (antes 104).
 
 **Fase B: audio con pérdida**
 7. 🟡 Balanceado sobre la MDCT propia, con cuantización perceptual y medición
