@@ -17,8 +17,12 @@
 //!   SONG  n_bloques u32 · CRC32 de cada bloque · datos: n u32 · desplazamiento u32 de cada registro ·
 //!         registros (ruta, mtime, hash, título, artista, álbum, año, género, idioma, duración).
 //!         En bloques de 16 KB, como POST.
-//!   ORDT, ORDA, ORDD: orden por título, artista y fecha (ids u32).
+//!   ORDA, ORDD: orden por artista y por fecha (ids u32). El orden por título no necesita sección:
+//!         el id de cada canción ES su posición en el orden por título.
 //! ```
+//!
+//! Ids: `Builder::build` ordena las canciones por título y les asigna los ids en ese orden. Así
+//! los resultados ordenados por id salen ya en orden de título, sin tablas extra.
 //!
 //! Arranque: `abre_archivo` lee solo la cabecera y el directorio (167 bytes). No lee ni verifica
 //! ninguna sección hasta que una consulta la necesita. `verifica()` las comprueba todas.
@@ -52,11 +56,10 @@ const TAG_TERM: u8 = b'T';
 const TAG_POST: u8 = b'P';
 const TAG_FACE: u8 = b'F';
 const TAG_SONG: u8 = b'S';
-const TAG_ORDT: u8 = b'1';
 const TAG_ORDA: u8 = b'2';
 const TAG_ORDD: u8 = b'3';
 
-const NSEC: usize = 7;
+const NSEC: usize = 6;
 const CABECERA_LEN: usize = 16;
 const ENTRADA_LEN: usize = 1 + 8 + 8 + 4;
 /// Final de cabecera y directorio, sin su CRC.
@@ -71,8 +74,8 @@ const I_TERM: usize = 0;
 const I_POST: usize = 1;
 const I_FACE: usize = 2;
 const I_SONG: usize = 3;
-const I_ORDEN: usize = 4; // ORDT, ORDA, ORDD son I_ORDEN + 0, 1, 2.
-const TAGS: [u8; NSEC] = [TAG_TERM, TAG_POST, TAG_FACE, TAG_SONG, TAG_ORDT, TAG_ORDA, TAG_ORDD];
+const I_ORDEN: usize = 4; // ORDA e ORDD son I_ORDEN + 0 e 1.
+const TAGS: [u8; NSEC] = [TAG_TERM, TAG_POST, TAG_FACE, TAG_SONG, TAG_ORDA, TAG_ORDD];
 
 /// Error de índice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,12 +143,15 @@ impl Builder {
 
     /// Construye los bytes de `biblioteca.idx`. El id de cada canción es su posición en `add`.
     pub fn build(self) -> Result<Vec<u8>> {
-        let n = u32::try_from(self.songs.len()).map_err(|_| IndexError::TooLarge("canciones"))?;
+        // El id de cada canción es su posición en el orden por título (estable: empates en orden de `add`).
+        let mut songs = self.songs;
+        songs.sort_by_cached_key(clave_titulo);
+        let n = u32::try_from(songs.len()).map_err(|_| IndexError::TooLarge("canciones"))?;
 
         // Términos: id de canción por término, sin repetir.
         let mut postings: BTreeMap<String, Vec<u32>> = BTreeMap::new();
         let mut facetas: BTreeMap<String, Vec<u32>> = BTreeMap::new();
-        for (id, s) in self.songs.iter().enumerate() {
+        for (id, s) in songs.iter().enumerate() {
             let id = id as u32;
             for campo in [&s.title, &s.artist, &s.album] {
                 for palabra in texto::palabras(campo) {
@@ -185,8 +191,8 @@ impl Builder {
         }
 
         let mut registros = Vec::new();
-        let mut desplazamientos = Vec::with_capacity(self.songs.len());
-        for s in &self.songs {
+        let mut desplazamientos = Vec::with_capacity(songs.len());
+        for s in &songs {
             desplazamientos.push(u32::try_from(registros.len()).map_err(|_| IndexError::TooLarge("canciones"))?);
             put_str(&mut registros, &s.path)?;
             registros.extend_from_slice(&s.mtime.to_le_bytes());
@@ -205,16 +211,14 @@ impl Builder {
         song.extend_from_slice(&registros);
 
         let ids: Vec<u32> = (0..n).collect();
-        let mut por_titulo = ids.clone();
-        por_titulo.sort_by(|&a, &b| clave_titulo(&self.songs[a as usize]).cmp(&clave_titulo(&self.songs[b as usize])));
         let mut por_artista = ids.clone();
         por_artista.sort_by(|&a, &b| {
-            texto::normaliza(&self.songs[a as usize].artist)
-                .cmp(&texto::normaliza(&self.songs[b as usize].artist))
-                .then_with(|| clave_titulo(&self.songs[a as usize]).cmp(&clave_titulo(&self.songs[b as usize])))
+            texto::normaliza(&songs[a as usize].artist)
+                .cmp(&texto::normaliza(&songs[b as usize].artist))
+                .then_with(|| clave_titulo(&songs[a as usize]).cmp(&clave_titulo(&songs[b as usize])))
         });
         let mut por_fecha = ids;
-        por_fecha.sort_by_key(|&a| (self.songs[a as usize].year, clave_titulo(&self.songs[a as usize])));
+        por_fecha.sort_by_key(|&a| (songs[a as usize].year, clave_titulo(&songs[a as usize])));
 
         // Mismo orden que `TAGS`.
         let secciones: [(u8, Vec<u8>); NSEC] = [
@@ -222,7 +226,6 @@ impl Builder {
             (TAG_POST, empaqueta_bloques(&post)),
             (TAG_FACE, face),
             (TAG_SONG, empaqueta_bloques(&song)),
-            (TAG_ORDT, u32s(&por_titulo)),
             (TAG_ORDA, u32s(&por_artista)),
             (TAG_ORDD, u32s(&por_fecha)),
         ];
@@ -317,8 +320,7 @@ pub struct Index {
     /// Secciones ya verificadas (solo con `Fuente::Memoria`).
     verificada: [Cell<bool>; NSEC],
     facetas: OnceCell<BTreeMap<String, Vec<u32>>>,
-    ordenes: [OnceCell<Vec<u32>>; 3],
-    rango_titulo: OnceCell<Vec<u32>>,
+    ordenes: [OnceCell<Vec<u32>>; 2],
     /// Cabecera de cada sección por bloques (POST, SONG): se lee la primera vez.
     bloques_meta: [OnceCell<Bloques>; NSEC],
     /// Bloques ya leídos y verificados de cada sección por bloques.
@@ -429,7 +431,6 @@ impl Index {
             verificada: Default::default(),
             facetas: OnceCell::new(),
             ordenes: Default::default(),
-            rango_titulo: OnceCell::new(),
             bloques_meta: Default::default(),
             bloques_cajas: Default::default(),
         }
@@ -529,19 +530,19 @@ impl Index {
         Ok(Some(Song { path, mtime, hash, title, artist, album, year, genre, lang, duration_frames }))
     }
 
-    /// Canciones en orden de título.
-    pub fn by_title(&self) -> Result<&[u32]> {
-        self.orden(0)
+    /// Canciones en orden de título: los ids son `0..n`, porque el id es la posición en ese orden.
+    pub fn by_title(&self) -> Vec<u32> {
+        (0..self.n as u32).collect()
     }
 
     /// Canciones en orden de artista y luego de título.
     pub fn by_artist(&self) -> Result<&[u32]> {
-        self.orden(1)
+        self.orden(0)
     }
 
     /// Canciones en orden de año y luego de título.
     pub fn by_date(&self) -> Result<&[u32]> {
-        self.orden(2)
+        self.orden(1)
     }
 
     fn orden(&self, k: usize) -> Result<&[u32]> {
@@ -551,19 +552,6 @@ impl Index {
         let v = leer_orden(self.seccion(I_ORDEN + k)?, self.n)?;
         let _ = self.ordenes[k].set(v);
         self.ordenes[k].get().map(Vec::as_slice).ok_or(IndexError::Corrupt("caché de orden"))
-    }
-
-    /// Posición de cada canción en el orden por título (inverso de `by_title`).
-    fn rango_titulo(&self) -> Result<&[u32]> {
-        if let Some(v) = self.rango_titulo.get() {
-            return Ok(v);
-        }
-        let mut rango = vec![0u32; self.n];
-        for (pos, &id) in self.by_title()?.iter().enumerate() {
-            rango[id as usize] = pos as u32;
-        }
-        let _ = self.rango_titulo.set(rango);
-        self.rango_titulo.get().map(Vec::as_slice).ok_or(IndexError::Corrupt("caché de rango"))
     }
 
     fn facetas(&self) -> Result<&BTreeMap<String, Vec<u32>>> {
@@ -613,14 +601,19 @@ impl Index {
             }
             anterior = Some(t);
         }
+        // Los ids van en orden de título: cada clave debe ser >= la anterior.
+        let mut anterior_clave: Option<String> = None;
         for id in 0..self.n {
-            self.song(id as u32)?.ok_or(IndexError::Corrupt("canción"))?;
+            let cancion = self.song(id as u32)?.ok_or(IndexError::Corrupt("canción"))?;
+            let clave = clave_titulo(&cancion);
+            if anterior_clave.as_ref().is_some_and(|a| *a > clave) {
+                return Err(IndexError::Corrupt("orden de títulos"));
+            }
+            anterior_clave = Some(clave);
         }
         self.facetas()?;
-        self.by_title()?;
         self.by_artist()?;
         self.by_date()?;
-        self.rango_titulo()?;
         Ok(())
     }
 
@@ -765,20 +758,9 @@ impl Index {
         };
         match conjunto {
             // Sin palabras: ya está en orden de título.
-            None => Ok(self.by_title()?.iter().copied().filter(|&id| filtrar(id)).collect()),
-            // Con palabras: se ordenan solo los resultados, no todo el índice.
-            Some(ids) => {
-                let mut resultado: Vec<u32> = ids
-                    .into_iter()
-                    .filter(|&id| (id as usize) < self.n && filtrar(id))
-                    .collect();
-                // El rango de título solo hace falta si hay algo que ordenar.
-                if resultado.len() > 1 {
-                    let rango = self.rango_titulo()?;
-                    resultado.sort_unstable_by_key(|&id| rango[id as usize]);
-                }
-                Ok(resultado)
-            }
+            None => Ok((0..self.n as u32).filter(|&id| filtrar(id)).collect()),
+            // Las listas ya salen ordenadas por id, que es el orden de título.
+            Some(ids) => Ok(ids.into_iter().filter(|&id| (id as usize) < self.n && filtrar(id)).collect()),
         }
     }
 
@@ -794,9 +776,10 @@ impl Index {
             };
             if max > 0 {
                 let d = Diccionario::abre(self.seccion(I_TERM)?)?;
+                let mut acotada = texto::Acotada::nueva(p, max);
                 for i in 0..d.n {
                     let (t, off, cnt) = d.entrada(i)?;
-                    if texto::distancia_acotada(p, t, max).is_some() {
+                    if acotada.distancia(t).is_some() {
                         ids.extend(self.lista(off, cnt)?);
                     }
                 }

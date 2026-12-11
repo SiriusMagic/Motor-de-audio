@@ -89,7 +89,7 @@ fn filtros_por_faceta_se_combinan_con_and() {
 #[test]
 fn ordenes_por_titulo_artista_y_fecha() {
     let idx = Index::open(&biblioteca()).unwrap();
-    let por_titulo = titulos(&idx, idx.by_title().unwrap());
+    let por_titulo = titulos(&idx, &idx.by_title());
     let mut esperado = por_titulo.clone();
     esperado.sort_by_key(|t| t.to_lowercase());
     assert_eq!(por_titulo, esperado);
@@ -102,8 +102,8 @@ fn ordenes_por_titulo_artista_y_fecha() {
 #[test]
 fn busqueda_vacia_devuelve_todo_en_orden_de_titulo() {
     let idx = Index::open(&biblioteca()).unwrap();
-    assert_eq!(idx.search("", &[]).unwrap(), idx.by_title().unwrap().to_vec());
-    assert_eq!(idx.search_exacta("", &[]).unwrap(), idx.by_title().unwrap().to_vec());
+    assert_eq!(idx.search("", &[]).unwrap(), idx.by_title().to_vec());
+    assert_eq!(idx.search_exacta("", &[]).unwrap(), idx.by_title().to_vec());
 }
 
 #[test]

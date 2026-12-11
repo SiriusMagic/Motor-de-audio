@@ -143,3 +143,42 @@ Medición (misma metodología):
 
 Las consultas calientes no cambian dentro de la variación de la medida. Pendiente: la primera consulta con
 erratas sigue cargando ORDT entera para ordenar los resultados.
+
+## Ids en orden de título y erratas más rápidas
+
+Dos cambios:
+1. **Los ids se asignan en orden de título** al construir. Los resultados ordenados por id ya salen en
+   orden de título, así que la sección ORDT (0,8 MB) desaparece y no hace falta cargarla para buscar.
+   Es la idea de guardar una posición de título por registro, sin el coste de leer registros.
+2. **La distancia de Levenshtein reutiliza sus búferes** (`texto::Acotada`). Antes cada término del
+   diccionario reservaba dos vectores nuevos: ~400 000 asignaciones por búsqueda con erratas.
+
+Medición (200 000 canciones, misma metodología):
+
+| Medida | Antes | Ahora | FTS5 |
+|---|---|---|---|
+| Abrir, mediana | 0,0010 ms | 0,0011 ms | 0,0308 ms |
+| Primera canción | 0,023 ms | 0,026 ms | no aplica |
+| Primera consulta exacta «cancion» | 0,077 ms | 0,050 ms | 0,265 ms |
+| Primera consulta con erratas «cancion» | 1,83 ms | **0,47 ms** | no aplica |
+| Tamaño del archivo | 25,25 MB | 24,45 MB | 19,8 MB |
+
+Consultas calientes (exacta, µs; antes → ahora; FTS5):
+
+| Consulta | Resultados | Antes | Ahora | FTS5 |
+|---|---|---|---|---|
+| cancion | 0 | 1,2 | 0,8 | 6,0 |
+| ca | 32 227 | 1 487 | 607 | 3 466 |
+| can | 786 | 24 | 8,8 | 67 |
+| ro mi | 876 | 656 | 622 | 2 689 |
+| la luna | 0 | 37 | 37 | 10 |
+| bohemian ma | 0 | 0,9 | 0,8 | 1 773 |
+| sol | 28 827 | 1 843 | 539 | 3 400 |
+| zu | 25 846 | 1 621 | 469 | 2 932 |
+| ventan | 586 | 12,6 | 6,6 | 58 |
+| mor brebe | 27 | 35 | 35 | 87 |
+
+Con erratas, «cancion» pasa de 755 a 369 µs en caliente.
+
+Pendiente: «la luna» y «ro mi» siguen siendo las más lentas en relación con FTS5 en consultas de pocos
+resultados; no lo he atacado todavía.

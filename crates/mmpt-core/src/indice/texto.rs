@@ -30,29 +30,50 @@ pub fn palabras(s: &str) -> Vec<String> {
 ///
 /// Corta en cuanto la fila entera ya supera `max`, así que el coste es acotado.
 pub fn distancia_acotada(a: &str, b: &str, max: usize) -> Option<usize> {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    if a.len().abs_diff(b.len()) > max {
-        return None;
+    Acotada::nueva(a, max).distancia(b)
+}
+
+/// Distancia de Levenshtein acotada con búfers reutilizables: la palabra buscada se convierte a
+/// caracteres una sola vez, y cada término del diccionario no reserva memoria nueva.
+pub struct Acotada {
+    a: Vec<char>,
+    b: Vec<char>,
+    fila: Vec<usize>,
+    max: usize,
+}
+
+impl Acotada {
+    pub fn nueva(a: &str, max: usize) -> Self {
+        Acotada { a: a.chars().collect(), b: Vec::new(), fila: Vec::new(), max }
     }
-    let mut fila: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.iter().enumerate() {
-        let mut anterior_diag = fila[0];
-        fila[0] = i + 1;
-        let mut minimo = fila[0];
-        for (j, cb) in b.iter().enumerate() {
-            let coste = if ca == cb { 0 } else { 1 };
-            let nuevo = (fila[j + 1] + 1).min(fila[j] + 1).min(anterior_diag + coste);
-            anterior_diag = fila[j + 1];
-            fila[j + 1] = nuevo;
-            minimo = minimo.min(nuevo);
-        }
-        if minimo > max {
+
+    /// Distancia entre la palabra buscada y `b`, si es `<= max`.
+    pub fn distancia(&mut self, b: &str) -> Option<usize> {
+        self.b.clear();
+        self.b.extend(b.chars());
+        if self.a.len().abs_diff(self.b.len()) > self.max {
             return None;
         }
+        self.fila.clear();
+        self.fila.extend(0..=self.b.len());
+        for (i, ca) in self.a.iter().enumerate() {
+            let mut anterior_diag = self.fila[0];
+            self.fila[0] = i + 1;
+            let mut minimo = self.fila[0];
+            for (j, cb) in self.b.iter().enumerate() {
+                let coste = usize::from(ca != cb);
+                let nuevo = (self.fila[j + 1] + 1).min(self.fila[j] + 1).min(anterior_diag + coste);
+                anterior_diag = self.fila[j + 1];
+                self.fila[j + 1] = nuevo;
+                minimo = minimo.min(nuevo);
+            }
+            if minimo > self.max {
+                return None;
+            }
+        }
+        let d = self.fila[self.b.len()];
+        (d <= self.max).then_some(d)
     }
-    let d = fila[b.len()];
-    (d <= max).then_some(d)
 }
 
 #[cfg(test)]
