@@ -1,41 +1,49 @@
 //! Índice de biblioteca (fase 3 de `FUTURO.md` §8.5): búsqueda por texto con prefijos y
 //! errores de tipeo, filtros por faceta y órdenes por título, artista y fecha.
 //!
-//! Formato de `biblioteca.idx` (todo little endian; sección = etiqueta u8 · longitud u64 · datos):
+//! Formato de `biblioteca.idx` v2 (little endian). Cabecera y directorio van primero y son fijos:
 //!
 //! ```text
-//! cabecera: "GIDX" · versión 1 · canciones u32 · secciones u32
-//! TERM  diccionario ordenado: n u32; por término: longitud u16, texto, desplazamiento u32, cuenta u32
-//! POST  listas de canciones: enteros con deltas en varint; al inicio de cada término, su longitud
-//! FACE  facetas: n u32; por faceta: clave (longitud u16 + texto), cuenta u32, ids en varint con deltas
-//! SONG  canciones: n u32, desplazamiento u32 de cada registro, y los registros: ruta, mtime, hash,
-//!       título, artista, álbum, año, género, idioma, duración. Se leen bajo demanda.
-//! ORDT  orden por título (ids u32) · ORDA  por artista · ORDD  por fecha
-//! CRC32 de todo lo anterior (u32)
+//! cabecera:  "GIDX" · versión u8 (2) · relleno 3 · canciones u32 · secciones u32 (7)     16 bytes
+//! directorio: por sección: etiqueta u8 · desplazamiento u64 · longitud u64 · CRC32 u32   7 × 21
+//!             CRC32 de cabecera y directorio u32                                          4 bytes
+//! secciones (cada una verificada con su CRC la primera vez que se usa):
+//!   TERM  n u32 · desplazamiento u32 de cada término (7 × n) · términos: longitud u16, texto,
+//!         desplazamiento u32 en POST, cuenta u32. Ordenados, para búsqueda binaria.
+//!   POST  listas de canciones: ids en varint con deltas.
+//!   FACE  facetas: n u32; por faceta: clave (longitud u16 + texto), cuenta u32, ids en varint.
+//!   SONG  n u32 · desplazamiento u32 de cada registro · registros (ruta, mtime, hash, título,
+//!         artista, álbum, año, género, idioma, duración).
+//!   ORDT, ORDA, ORDD: orden por título, artista y fecha (ids u32).
 //! ```
+//!
+//! Arranque: `abre_archivo` lee solo la cabecera y el directorio (167 bytes). No lee ni verifica
+//! ninguna sección hasta que una consulta la necesita. `verifica()` las comprueba todas.
 //!
 //! Lo que cambia frente a la idea original, y por qué:
 //! - El diccionario es ordenado con búsqueda binaria, no un FST. Da lo mismo para prefijos y es mucho
-//!   más simple de verificar. Un FST queda como mejora si las medidas lo piden.
+//!   más simple de verificar.
 //! - Los errores de tipeo se buscan recorriendo el diccionario con distancia de Levenshtein acotada,
-//!   no con un autómata. El coste crece con el número de términos distintos, no con las canciones.
-//! - El archivo se lee entero en memoria. Sin `mmap` (requiere `unsafe` o dependencias).
+//!   no con un autómata. Ese recorrido carga todo el término; es el coste de la primera consulta con erratas.
+//! - Sin `mmap` (requiere `unsafe` o dependencias). Las secciones se leen con `read_exact_at`.
 //! - Las facetas son listas de ids, no mapas de bits: un mapa de bits por artista ocupaba decenas de
-//!   megabytes con miles de artistas. La búsqueda construye una máscara solo cuando hay filtros.
-//! - No hay segmentos incrementales: se reconstruye. El escaneo (`escanea_cabecera`) sí lee solo
-//!   los primeros 4 KB de cada archivo.
+//!   megabytes con miles de artistas.
+//! - No hay segmentos incrementales: se reconstruye.
 //!
 //! Sin dependencias externas.
 
 pub mod texto;
 
+use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
+use std::fs::File;
+use std::path::Path;
 
 use crate::meta::head::{Head, LEN as HEAD_LEN};
 use crate::v2;
 
 pub const MAGIC: &[u8; 4] = b"GIDX";
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 
 const TAG_TERM: u8 = b'T';
 const TAG_POST: u8 = b'P';
@@ -44,6 +52,21 @@ const TAG_SONG: u8 = b'S';
 const TAG_ORDT: u8 = b'1';
 const TAG_ORDA: u8 = b'2';
 const TAG_ORDD: u8 = b'3';
+
+const NSEC: usize = 7;
+const CABECERA_LEN: usize = 16;
+const ENTRADA_LEN: usize = 1 + 8 + 8 + 4;
+/// Final de cabecera y directorio, sin su CRC.
+const DIR_CUERPO: usize = CABECERA_LEN + NSEC * ENTRADA_LEN;
+/// Cabecera + directorio + CRC: el arranque lee exactamente esto.
+pub const DIR_LEN: usize = DIR_CUERPO + 4;
+
+const I_TERM: usize = 0;
+const I_POST: usize = 1;
+const I_FACE: usize = 2;
+const I_SONG: usize = 3;
+const I_ORDEN: usize = 4; // ORDT, ORDA, ORDD son I_ORDEN + 0, 1, 2.
+const TAGS: [u8; NSEC] = [TAG_TERM, TAG_POST, TAG_FACE, TAG_SONG, TAG_ORDT, TAG_ORDA, TAG_ORDD];
 
 /// Error de índice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +77,7 @@ pub enum IndexError {
     BadCrc,
     Corrupt(&'static str),
     TooLarge(&'static str),
+    Io(String),
 }
 
 impl std::fmt::Display for IndexError {
@@ -62,9 +86,10 @@ impl std::fmt::Display for IndexError {
             IndexError::BadMagic => write!(f, "no es un índice GIDX"),
             IndexError::UnsupportedVersion(v) => write!(f, "versión de índice {v} no soportada"),
             IndexError::Truncated => write!(f, "índice truncado"),
-            IndexError::BadCrc => write!(f, "CRC del índice incorrecto"),
+            IndexError::BadCrc => write!(f, "CRC de una sección del índice incorrecto"),
             IndexError::Corrupt(m) => write!(f, "índice corrupto: {m}"),
             IndexError::TooLarge(m) => write!(f, "demasiado grande: {m}"),
+            IndexError::Io(m) => write!(f, "error de lectura: {m}"),
         }
     }
 }
@@ -72,6 +97,10 @@ impl std::fmt::Display for IndexError {
 impl std::error::Error for IndexError {}
 
 pub type Result<T> = std::result::Result<T, IndexError>;
+
+fn io_err(e: std::io::Error) -> IndexError {
+    IndexError::Io(e.to_string())
+}
 
 /// Una canción tal como la guarda el índice.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -125,24 +154,26 @@ impl Builder {
             }
         }
 
+        let mut post = Vec::new();
+        let mut entradas = Vec::new();
+        let mut desplazamientos_termino = Vec::with_capacity(postings.len());
+        for (palabra, ids) in &postings {
+            let off = post.len() as u32;
+            post.extend_from_slice(&varints(ids));
+            desplazamientos_termino.push(entradas.len() as u32);
+            put_str(&mut entradas, palabra)?;
+            put_u32(&mut entradas, off);
+            put_u32(&mut entradas, ids.len() as u32);
+        }
         let mut term = Vec::new();
         put_u32(&mut term, postings.len() as u32);
-        let mut post = Vec::new();
-        for (palabra, ids) in &postings {
-            let bytes = varints(ids);
-            let off = post.len() as u32;
-            put_u16(&mut term, u16::try_from(palabra.len()).map_err(|_| IndexError::TooLarge("término"))?);
-            term.extend_from_slice(palabra.as_bytes());
-            put_u32(&mut term, off);
-            put_u32(&mut term, ids.len() as u32);
-            post.extend_from_slice(&bytes);
-        }
+        term.extend_from_slice(&u32s(&desplazamientos_termino));
+        term.extend_from_slice(&entradas);
 
         let mut face = Vec::new();
         put_u32(&mut face, facetas.len() as u32);
         for (clave, ids) in &facetas {
-            put_u16(&mut face, u16::try_from(clave.len()).map_err(|_| IndexError::TooLarge("faceta"))?);
-            face.extend_from_slice(clave.as_bytes());
+            put_str(&mut face, clave)?;
             put_u32(&mut face, ids.len() as u32);
             face.extend_from_slice(&varints(ids));
         }
@@ -179,7 +210,8 @@ impl Builder {
         let mut por_fecha = ids;
         por_fecha.sort_by_key(|&a| (self.songs[a as usize].year, clave_titulo(&self.songs[a as usize])));
 
-        let secciones: [(u8, Vec<u8>); 7] = [
+        // Mismo orden que `TAGS`.
+        let secciones: [(u8, Vec<u8>); NSEC] = [
             (TAG_TERM, term),
             (TAG_POST, post),
             (TAG_FACE, face),
@@ -188,18 +220,27 @@ impl Builder {
             (TAG_ORDA, u32s(&por_artista)),
             (TAG_ORDD, u32s(&por_fecha)),
         ];
+
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
         out.push(VERSION);
+        out.extend_from_slice(&[0, 0, 0]);
         put_u32(&mut out, n);
-        put_u32(&mut out, secciones.len() as u32);
+        put_u32(&mut out, NSEC as u32);
+        let mut cursor = DIR_LEN as u64;
         for (tag, datos) in &secciones {
             out.push(*tag);
+            out.extend_from_slice(&cursor.to_le_bytes());
             out.extend_from_slice(&(datos.len() as u64).to_le_bytes());
-            out.extend_from_slice(datos);
+            put_u32(&mut out, v2::crc32(datos));
+            cursor += datos.len() as u64;
         }
+        debug_assert_eq!(out.len(), DIR_CUERPO);
         let crc = v2::crc32(&out);
         put_u32(&mut out, crc);
+        for (_, datos) in &secciones {
+            out.extend_from_slice(datos);
+        }
         Ok(out)
     }
 }
@@ -222,126 +263,165 @@ fn clave_titulo(s: &Song) -> String {
     texto::normaliza(&s.title).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Índice abierto y listo para consultar. Guarda el archivo entero y solo rangos dentro de él.
+/// Entrada del directorio: dónde está una sección y cómo se verifica.
+#[derive(Debug, Clone, Copy, Default)]
+struct Entrada {
+    off: u64,
+    len: u64,
+    crc: u32,
+}
+
+/// Origen de los bytes del índice.
+enum Fuente {
+    /// Archivo abierto; cada sección se lee aparte la primera vez que hace falta.
+    Archivo { file: File },
+    /// Bytes en memoria; las secciones son subslices, sin copiar.
+    Memoria(Vec<u8>),
+}
+
+/// Índice abierto y listo para consultar. Las secciones se leen y verifican bajo demanda.
 pub struct Index {
-    data: Vec<u8>,
+    fuente: Fuente,
     n: usize,
-    registros: std::ops::Range<usize>,
-    desplazamientos: Vec<u32>,
-    terms: Vec<(String, u32, u32)>,
-    post: std::ops::Range<usize>,
-    facets: BTreeMap<String, Vec<u32>>,
-    order_title: Vec<u32>,
-    order_artist: Vec<u32>,
-    order_date: Vec<u32>,
-    /// Posición de cada canción en el orden por título (inverso de `order_title`).
-    rango_titulo: Vec<u32>,
+    dir: [Entrada; NSEC],
+    /// Secciones ya leídas (solo con `Fuente::Archivo`).
+    cargada: [OnceCell<Vec<u8>>; NSEC],
+    /// Secciones ya verificadas (solo con `Fuente::Memoria`).
+    verificada: [Cell<bool>; NSEC],
+    facetas: OnceCell<BTreeMap<String, Vec<u32>>>,
+    ordenes: [OnceCell<Vec<u32>>; 3],
+    rango_titulo: OnceCell<Vec<u32>>,
 }
 
-/// Rango de `parte` dentro de `base`. `parte` debe ser un subslice de `base`.
-fn rango(base: &[u8], parte: &[u8]) -> std::ops::Range<usize> {
-    let inicio = parte.as_ptr() as usize - base.as_ptr() as usize;
-    inicio..inicio + parte.len()
-}
-
-/// Secciones ya validadas, con rangos dentro del archivo.
-struct Partes {
-    n: usize,
-    desplazamientos: Vec<u32>,
-    registros: std::ops::Range<usize>,
-    terms: Vec<(String, u32, u32)>,
-    post: std::ops::Range<usize>,
-    facets: BTreeMap<String, Vec<u32>>,
-    order_title: Vec<u32>,
-    order_artist: Vec<u32>,
-    order_date: Vec<u32>,
-}
-
-impl Partes {
-    fn leer(data: &[u8]) -> Result<Self> {
-        if data.len() < 4 || &data[..4] != MAGIC {
-            return Err(IndexError::BadMagic);
-        }
-        if data.len() < 13 + 4 {
-            return Err(IndexError::Truncated);
-        }
-        if data[4] != VERSION {
-            return Err(IndexError::UnsupportedVersion(data[4]));
-        }
-        let cuerpo = &data[..data.len() - 4];
-        let crc = u32::from_le_bytes([data[data.len() - 4], data[data.len() - 3], data[data.len() - 2], data[data.len() - 1]]);
-        if v2::crc32(cuerpo) != crc {
-            return Err(IndexError::BadCrc);
-        }
-        let mut r = Lector::new(&cuerpo[5..]);
-        let n = r.u32()? as usize;
-        let secciones = r.u32()? as usize;
-        let mut term = None;
-        let mut post = None;
-        let mut face = None;
-        let mut song = None;
-        let mut ordt = None;
-        let mut orda = None;
-        let mut ordd = None;
-        for _ in 0..secciones {
-            let tag = r.u8()?;
-            let len = r.u64()? as usize;
-            let datos = r.take(len)?;
-            match tag {
-                TAG_TERM => term = Some(datos),
-                TAG_POST => post = Some(datos),
-                TAG_FACE => face = Some(datos),
-                TAG_SONG => song = Some(datos),
-                TAG_ORDT => ordt = Some(datos),
-                TAG_ORDA => orda = Some(datos),
-                TAG_ORDD => ordd = Some(datos),
-                _ => return Err(IndexError::Corrupt("sección desconocida")),
-            }
-        }
-        if !r.is_done() {
-            return Err(IndexError::Corrupt("bytes sobrantes"));
-        }
-        let falta = || IndexError::Corrupt("falta una sección");
-
-        let (desplazamientos, registros) = leer_canciones(song.ok_or_else(falta)?, n)?;
-        let registros = rango(data, registros);
-        let post_slice = post.ok_or_else(falta)?;
-        let post = rango(data, post_slice);
-        let terms = leer_terminos(term.ok_or_else(falta)?, post.len())?;
-        let facets = leer_facetas(face.ok_or_else(falta)?, n)?;
-        let order_title = leer_orden(ordt.ok_or_else(falta)?, n)?;
-        let order_artist = leer_orden(orda.ok_or_else(falta)?, n)?;
-        let order_date = leer_orden(ordd.ok_or_else(falta)?, n)?;
-        Ok(Partes { n, desplazamientos, registros, terms, post, facets, order_title, order_artist, order_date })
+/// Lee `buf.len()` bytes en `off` sin mover ningún cursor. Solo unix (Android y Linux).
+fn lee_en(file: &File, off: u64, buf: &mut [u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::FileExt::read_exact_at(file, buf, off)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, off, buf);
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "lectura por desplazamiento solo en unix"))
     }
 }
 
+/// Lee la cabecera y el directorio de `cab` (al menos `DIR_LEN` bytes) y valida sus límites
+/// contra el tamaño total del archivo. No toca las secciones.
+fn lee_directorio(cab: &[u8], total: u64) -> Result<(usize, [Entrada; NSEC])> {
+    if cab.len() >= 4 && &cab[..4] != MAGIC {
+        return Err(IndexError::BadMagic);
+    }
+    if cab.len() < DIR_LEN {
+        return Err(IndexError::Truncated);
+    }
+    if cab[4] != VERSION {
+        return Err(IndexError::UnsupportedVersion(cab[4]));
+    }
+    let crc = Lector::new(&cab[DIR_CUERPO..DIR_LEN]).u32()?;
+    if v2::crc32(&cab[..DIR_CUERPO]) != crc {
+        return Err(IndexError::BadCrc);
+    }
+    let mut r = Lector::new(&cab[..DIR_CUERPO]);
+    r.take(8)?;
+    let n = r.u32()? as usize;
+    if r.u32()? as usize != NSEC {
+        return Err(IndexError::Corrupt("número de secciones"));
+    }
+    let mut dir = [Entrada::default(); NSEC];
+    for (i, tag_esperada) in TAGS.iter().enumerate() {
+        let tag = r.u8()?;
+        if tag != *tag_esperada {
+            return Err(IndexError::Corrupt("orden de secciones"));
+        }
+        let off = r.u64()?;
+        let len = r.u64()?;
+        let crc = r.u32()?;
+        let fin = off.checked_add(len).ok_or(IndexError::Corrupt("sección fuera del archivo"))?;
+        if off < DIR_LEN as u64 || fin > total {
+            return Err(IndexError::Corrupt("sección fuera del archivo"));
+        }
+        dir[i] = Entrada { off, len, crc };
+    }
+    Ok((n, dir))
+}
+
 impl Index {
-    /// Abre y valida un índice (copia el archivo una vez).
+    /// Abre un índice que ya está en memoria. Solo lee el directorio.
     pub fn open(data: &[u8]) -> Result<Self> {
         Self::open_owned(data.to_vec())
     }
 
-    /// Abre y valida un índice sin copiar el archivo. Comprueba el CRC y los límites de cada sección.
+    /// Igual que `open`, sin copiar el vector.
     pub fn open_owned(data: Vec<u8>) -> Result<Self> {
-        let p = Partes::leer(&data)?;
-        let mut rango_titulo = vec![0u32; p.n];
-        for (pos, &id) in p.order_title.iter().enumerate() {
-            rango_titulo[id as usize] = pos as u32;
+        let total = data.len() as u64;
+        let (n, dir) = lee_directorio(&data, total)?;
+        Ok(Self::nuevo(Fuente::Memoria(data), n, dir))
+    }
+
+    /// Abre `biblioteca.idx` desde disco. Lee solo la cabecera y el directorio (167 bytes); las
+    /// secciones se leen la primera vez que una consulta las necesita.
+    pub fn abre_archivo(ruta: &Path) -> Result<Self> {
+        let file = File::open(ruta).map_err(io_err)?;
+        let len = file.metadata().map_err(io_err)?.len();
+        if len < DIR_LEN as u64 {
+            return Err(IndexError::Truncated);
         }
-        Ok(Index {
-            rango_titulo,
-            n: p.n,
-            registros: p.registros,
-            desplazamientos: p.desplazamientos,
-            terms: p.terms,
-            post: p.post,
-            facets: p.facets,
-            order_title: p.order_title,
-            order_artist: p.order_artist,
-            order_date: p.order_date,
-            data,
-        })
+        let mut cab = [0u8; DIR_LEN];
+        lee_en(&file, 0, &mut cab).map_err(io_err)?;
+        let (n, dir) = lee_directorio(&cab, len)?;
+        Ok(Self::nuevo(Fuente::Archivo { file }, n, dir))
+    }
+
+    fn nuevo(fuente: Fuente, n: usize, dir: [Entrada; NSEC]) -> Self {
+        Index {
+            fuente,
+            n,
+            dir,
+            cargada: Default::default(),
+            verificada: Default::default(),
+            facetas: OnceCell::new(),
+            ordenes: Default::default(),
+            rango_titulo: OnceCell::new(),
+        }
+    }
+
+    /// Bytes de la sección `i`, verificados con su CRC la primera vez que se piden.
+    fn seccion(&self, i: usize) -> Result<&[u8]> {
+        let e = self.dir[i];
+        match &self.fuente {
+            Fuente::Memoria(v) => {
+                let s = &v[e.off as usize..(e.off + e.len) as usize];
+                if !self.verificada[i].get() {
+                    if v2::crc32(s) != e.crc {
+                        return Err(IndexError::BadCrc);
+                    }
+                    self.verificada[i].set(true);
+                }
+                Ok(s)
+            }
+            Fuente::Archivo { file } => {
+                if let Some(v) = self.cargada[i].get() {
+                    return Ok(v);
+                }
+                let mut buf = vec![0u8; e.len as usize];
+                lee_en(file, e.off, &mut buf).map_err(io_err)?;
+                if v2::crc32(&buf) != e.crc {
+                    return Err(IndexError::BadCrc);
+                }
+                let _ = self.cargada[i].set(buf);
+                self.cargada[i].get().map(Vec::as_slice).ok_or(IndexError::Corrupt("caché de sección"))
+            }
+        }
+    }
+
+    /// Cuántas secciones se han leído (archivo) o verificado (memoria) hasta ahora. Diagnóstico:
+    /// tras abrir con `abre_archivo` debe ser 0.
+    pub fn secciones_cargadas(&self) -> usize {
+        match &self.fuente {
+            Fuente::Archivo { .. } => self.cargada.iter().filter(|c| c.get().is_some()).count(),
+            Fuente::Memoria(_) => self.verificada.iter().filter(|c| c.get()).count(),
+        }
     }
 
     /// Número de canciones.
@@ -354,38 +434,78 @@ impl Index {
         self.n == 0
     }
 
-    /// Lee la canción `id` del archivo. `None` si el id no existe o el registro está dañado.
-    pub fn song(&self, id: u32) -> Option<Song> {
-        let off = *self.desplazamientos.get(id as usize)? as usize;
-        let reg = self.data.get(self.registros.clone())?;
-        let mut r = Lector::new(reg.get(off..)?);
-        let path = r.str_u16().ok()?;
-        let mtime = r.u64().ok()?;
-        let hash = r.arr16().ok()?;
-        let title = r.str_u16().ok()?;
-        let artist = r.str_u16().ok()?;
-        let album = r.str_u16().ok()?;
-        let year = r.u16().ok()?;
-        let genre = r.u16().ok()?;
-        let l = r.take(3).ok()?;
+    /// Lee la canción `id`. `Ok(None)` si el id no existe; `Err` si el registro está dañado.
+    pub fn song(&self, id: u32) -> Result<Option<Song>> {
+        let id = id as usize;
+        if id >= self.n {
+            return Ok(None);
+        }
+        let d = self.seccion(I_SONG)?;
+        if u32_en(d, 0)? as usize != self.n {
+            return Err(IndexError::Corrupt("número de canciones"));
+        }
+        let off = u32_en(d, 4 + 4 * id)? as usize;
+        let base = 4 + 4 * self.n;
+        let reg = d.get(base.checked_add(off).ok_or(IndexError::Corrupt("registro"))?..).ok_or(IndexError::Corrupt("registro"))?;
+        let mut r = Lector::new(reg);
+        let path = r.str_u16()?;
+        let mtime = r.u64()?;
+        let hash = r.arr16()?;
+        let title = r.str_u16()?;
+        let artist = r.str_u16()?;
+        let album = r.str_u16()?;
+        let year = r.u16()?;
+        let genre = r.u16()?;
+        let l = r.take(3)?;
         let lang = [l[0], l[1], l[2]];
-        let duration_frames = r.u64().ok()?;
-        Some(Song { path, mtime, hash, title, artist, album, year, genre, lang, duration_frames })
+        let duration_frames = r.u64()?;
+        Ok(Some(Song { path, mtime, hash, title, artist, album, year, genre, lang, duration_frames }))
     }
 
     /// Canciones en orden de título.
-    pub fn by_title(&self) -> &[u32] {
-        &self.order_title
+    pub fn by_title(&self) -> Result<&[u32]> {
+        self.orden(0)
     }
 
     /// Canciones en orden de artista y luego de título.
-    pub fn by_artist(&self) -> &[u32] {
-        &self.order_artist
+    pub fn by_artist(&self) -> Result<&[u32]> {
+        self.orden(1)
     }
 
     /// Canciones en orden de año y luego de título.
-    pub fn by_date(&self) -> &[u32] {
-        &self.order_date
+    pub fn by_date(&self) -> Result<&[u32]> {
+        self.orden(2)
+    }
+
+    fn orden(&self, k: usize) -> Result<&[u32]> {
+        if let Some(v) = self.ordenes[k].get() {
+            return Ok(v);
+        }
+        let v = leer_orden(self.seccion(I_ORDEN + k)?, self.n)?;
+        let _ = self.ordenes[k].set(v);
+        self.ordenes[k].get().map(Vec::as_slice).ok_or(IndexError::Corrupt("caché de orden"))
+    }
+
+    /// Posición de cada canción en el orden por título (inverso de `by_title`).
+    fn rango_titulo(&self) -> Result<&[u32]> {
+        if let Some(v) = self.rango_titulo.get() {
+            return Ok(v);
+        }
+        let mut rango = vec![0u32; self.n];
+        for (pos, &id) in self.by_title()?.iter().enumerate() {
+            rango[id as usize] = pos as u32;
+        }
+        let _ = self.rango_titulo.set(rango);
+        self.rango_titulo.get().map(Vec::as_slice).ok_or(IndexError::Corrupt("caché de rango"))
+    }
+
+    fn facetas(&self) -> Result<&BTreeMap<String, Vec<u32>>> {
+        if let Some(m) = self.facetas.get() {
+            return Ok(m);
+        }
+        let m = leer_facetas(self.seccion(I_FACE)?, self.n)?;
+        let _ = self.facetas.set(m);
+        self.facetas.get().ok_or(IndexError::Corrupt("caché de facetas"))
     }
 
     /// Búsqueda con erratas: cada palabra debe aparecer (la última admite prefijo); si una palabra no
@@ -393,21 +513,51 @@ impl Index {
     /// faceta (`genero:17`, `idioma:spa`, `decada:1990`, `artista:nombre`) y se combinan con AND.
     ///
     /// Devuelve los ids en orden de título.
-    pub fn search(&self, consulta: &str, filtros: &[&str]) -> Vec<u32> {
+    pub fn search(&self, consulta: &str, filtros: &[&str]) -> Result<Vec<u32>> {
         self.busca(consulta, filtros, true)
     }
 
     /// Búsqueda exacta: igual que `search`, sin erratas. Es la que se compara con FTS5.
-    pub fn search_exacta(&self, consulta: &str, filtros: &[&str]) -> Vec<u32> {
+    pub fn search_exacta(&self, consulta: &str, filtros: &[&str]) -> Result<Vec<u32>> {
         self.busca(consulta, filtros, false)
     }
 
-    fn busca(&self, consulta: &str, filtros: &[&str], erratas: bool) -> Vec<u32> {
+    /// Comprueba todo el índice: CRC de cada sección y estructura de cada una. Es lento a
+    /// propósito; no se llama al abrir.
+    pub fn verifica(&self) -> Result<()> {
+        for i in 0..NSEC {
+            self.seccion(i)?;
+        }
+        let d = Diccionario::abre(self.seccion(I_TERM)?)?;
+        let largo_post = self.seccion(I_POST)?.len();
+        let mut anterior: Option<&str> = None;
+        for i in 0..d.n {
+            let (t, off, _) = d.entrada(i)?;
+            if anterior.is_some_and(|a| a >= t) {
+                return Err(IndexError::Corrupt("diccionario desordenado"));
+            }
+            if off as usize > largo_post {
+                return Err(IndexError::Corrupt("lista fuera de rango"));
+            }
+            anterior = Some(t);
+        }
+        for id in 0..self.n {
+            self.song(id as u32)?.ok_or(IndexError::Corrupt("canción"))?;
+        }
+        self.facetas()?;
+        self.by_title()?;
+        self.by_artist()?;
+        self.by_date()?;
+        self.rango_titulo()?;
+        Ok(())
+    }
+
+    fn busca(&self, consulta: &str, filtros: &[&str], erratas: bool) -> Result<Vec<u32>> {
         let palabras = texto::palabras(consulta);
         let mut conjunto: Option<Vec<u32>> = None;
         for (i, p) in palabras.iter().enumerate() {
             let es_ultima = i + 1 == palabras.len();
-            let ids = self.ids_de_palabra(p, es_ultima, erratas);
+            let ids = self.ids_de_palabra(p, es_ultima, erratas)?;
             conjunto = Some(match conjunto {
                 None => ids,
                 Some(prev) => interseca(&prev, &ids),
@@ -420,10 +570,11 @@ impl Index {
         let mascara = if filtros.is_empty() {
             None
         } else {
+            let facetas = self.facetas()?;
             let mut m = vec![u64::MAX; self.n.div_ceil(64)];
             for clave in filtros {
-                let Some(ids) = self.facets.get(*clave) else {
-                    return Vec::new();
+                let Some(ids) = facetas.get(*clave) else {
+                    return Ok(Vec::new());
                 };
                 let mut bits = vec![0u64; m.len()];
                 for &id in ids {
@@ -443,21 +594,22 @@ impl Index {
         };
         match conjunto {
             // Sin palabras: ya está en orden de título.
-            None => self.order_title.iter().copied().filter(|&id| filtrar(id)).collect(),
+            None => Ok(self.by_title()?.iter().copied().filter(|&id| filtrar(id)).collect()),
             // Con palabras: se ordenan solo los resultados, no todo el índice.
             Some(ids) => {
+                let rango = self.rango_titulo()?;
                 let mut resultado: Vec<u32> = ids
                     .into_iter()
                     .filter(|&id| (id as usize) < self.n && filtrar(id))
                     .collect();
-                resultado.sort_unstable_by_key(|&id| self.rango_titulo[id as usize]);
-                resultado
+                resultado.sort_unstable_by_key(|&id| rango[id as usize]);
+                Ok(resultado)
             }
         }
     }
 
-    fn ids_de_palabra(&self, p: &str, prefijo: bool, erratas: bool) -> Vec<u32> {
-        let mut ids = self.exactas(p, prefijo);
+    fn ids_de_palabra(&self, p: &str, prefijo: bool, erratas: bool) -> Result<Vec<u32>> {
+        let mut ids = self.exactas(p, prefijo)?;
         if ids.is_empty() && erratas {
             // Palabras de 6 letras o más admiten 2 erratas (incluye intercambio de letras);
             // de 4 a 5, una; más cortas, ninguna.
@@ -467,48 +619,94 @@ impl Index {
                 _ => 0,
             };
             if max > 0 {
-                for (t, off, cnt) in &self.terms {
+                let d = Diccionario::abre(self.seccion(I_TERM)?)?;
+                for i in 0..d.n {
+                    let (t, off, cnt) = d.entrada(i)?;
                     if texto::distancia_acotada(p, t, max).is_some() {
-                        ids.extend(self.lista(*off, *cnt));
+                        ids.extend(self.lista(off, cnt)?);
                     }
                 }
                 ids.sort_unstable();
                 ids.dedup();
             }
         }
-        ids
+        Ok(ids)
     }
 
-    fn exactas(&self, p: &str, prefijo: bool) -> Vec<u32> {
-        let inicio = self.terms.partition_point(|(t, _, _)| t.as_str() < p);
+    /// Canciones que tienen el término `p` (o que empiezan por él, si `prefijo`).
+    fn exactas(&self, p: &str, prefijo: bool) -> Result<Vec<u32>> {
+        let d = Diccionario::abre(self.seccion(I_TERM)?)?;
+        // Búsqueda binaria: primer término >= p.
+        let (mut lo, mut hi) = (0usize, d.n);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let (t, _, _) = d.entrada(mid)?;
+            if t < p {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
         let mut ids = Vec::new();
-        for (t, off, cnt) in &self.terms[inicio..] {
-            if prefijo {
-                if !t.starts_with(p) {
-                    break;
-                }
-            } else if t != p {
+        for i in lo..d.n {
+            let (t, off, cnt) = d.entrada(i)?;
+            let coincide = if prefijo { t.starts_with(p) } else { t == p };
+            if !coincide {
                 break;
             }
-            ids.extend(self.lista(*off, *cnt));
+            ids.extend(self.lista(off, cnt)?);
         }
         ids.sort_unstable();
         ids.dedup();
-        ids
+        Ok(ids)
     }
 
-    fn lista(&self, off: u32, cnt: u32) -> Vec<u32> {
+    fn lista(&self, off: u32, cnt: u32) -> Result<Vec<u32>> {
+        let post = self.seccion(I_POST)?;
         let mut out = Vec::with_capacity(cnt as usize);
-        let post = &self.data[self.post.clone()];
         let mut pos = off as usize;
         let mut anterior = 0u32;
         for _ in 0..cnt {
-            let Some((delta, sig)) = leer_varint(post, pos) else { break };
+            let (delta, sig) = leer_varint(post, pos).ok_or(IndexError::Corrupt("lista truncada"))?;
             pos = sig;
             anterior = anterior.wrapping_add(delta as u32);
             out.push(anterior);
         }
-        out
+        Ok(out)
+    }
+}
+
+/// Vista del diccionario de términos sobre los bytes de la sección TERM.
+struct Diccionario<'a> {
+    d: &'a [u8],
+    n: usize,
+    /// Donde empiezan las entradas (después de la tabla de desplazamientos).
+    entradas: usize,
+}
+
+impl<'a> Diccionario<'a> {
+    fn abre(d: &'a [u8]) -> Result<Self> {
+        let n = u32_en(d, 0)? as usize;
+        let entradas = n.checked_mul(4).and_then(|t| t.checked_add(4)).ok_or(IndexError::TooLarge("términos"))?;
+        if d.len() < entradas {
+            return Err(IndexError::Corrupt("diccionario truncado"));
+        }
+        Ok(Diccionario { d, n, entradas })
+    }
+
+    /// Término `i`: texto, desplazamiento de su lista y su cuenta.
+    fn entrada(&self, i: usize) -> Result<(&'a str, u32, u32)> {
+        if i >= self.n {
+            return Err(IndexError::Corrupt("término fuera de rango"));
+        }
+        let o = u32_en(self.d, 4 + 4 * i)? as usize;
+        let pos = self.entradas.checked_add(o).ok_or(IndexError::Corrupt("término fuera de rango"))?;
+        let d: &'a [u8] = self.d;
+        let mut r = Lector::new(d.get(pos..).ok_or(IndexError::Corrupt("término fuera de rango"))?);
+        let t = r.str_ref()?;
+        let off = r.u32()?;
+        let cnt = r.u32()?;
+        Ok((t, off, cnt))
     }
 }
 
@@ -546,47 +744,6 @@ pub fn escanea_cabecera(prefijo: &[u8]) -> Option<Head> {
         return None;
     }
     Head::decode(&prefijo[inicio..fin]).ok()
-}
-
-fn leer_canciones(datos: &[u8], n: usize) -> Result<(Vec<u32>, &[u8])> {
-    let mut r = Lector::new(datos);
-    if r.u32()? as usize != n {
-        return Err(IndexError::Corrupt("número de canciones"));
-    }
-    let tabla = r.take(n.checked_mul(4).ok_or(IndexError::TooLarge("canciones"))?)?;
-    let desplazamientos: Vec<u32> = tabla.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-    let registros = &datos[r.pos..];
-    if desplazamientos.iter().any(|&o| o as usize > registros.len()) {
-        return Err(IndexError::Corrupt("desplazamiento de canción fuera de rango"));
-    }
-    if n > 0 && desplazamientos[0] != 0 {
-        return Err(IndexError::Corrupt("primer registro no está al inicio"));
-    }
-    Ok((desplazamientos, registros))
-}
-
-fn leer_terminos(datos: &[u8], largo_post: usize) -> Result<Vec<(String, u32, u32)>> {
-    let mut r = Lector::new(datos);
-    let n = r.u32()? as usize;
-    let mut out = Vec::with_capacity(n.min(65_536));
-    let mut anterior: Option<String> = None;
-    for _ in 0..n {
-        let t = r.str_u16()?;
-        if anterior.as_ref().is_some_and(|a| *a >= t) {
-            return Err(IndexError::Corrupt("diccionario desordenado"));
-        }
-        let off = r.u32()?;
-        let cnt = r.u32()?;
-        if off as usize > largo_post {
-            return Err(IndexError::Corrupt("lista fuera de rango"));
-        }
-        anterior = Some(t.clone());
-        out.push((t, off, cnt));
-    }
-    if !r.is_done() {
-        return Err(IndexError::Corrupt("bytes sobrantes en términos"));
-    }
-    Ok(out)
 }
 
 fn leer_facetas(datos: &[u8], n: usize) -> Result<BTreeMap<String, Vec<u32>>> {
@@ -668,12 +825,15 @@ fn leer_varint(d: &[u8], mut pos: usize) -> Option<(u64, usize)> {
     }
 }
 
-fn u32s(v: &[u32]) -> Vec<u8> {
-    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+/// Lee un u32 little endian en `pos` con comprobación de límites.
+fn u32_en(d: &[u8], pos: usize) -> Result<u32> {
+    let fin = pos.checked_add(4).ok_or(IndexError::Truncated)?;
+    let b = d.get(pos..fin).ok_or(IndexError::Truncated)?;
+    Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-fn put_u16(out: &mut Vec<u8>, v: u16) {
-    out.extend_from_slice(&v.to_le_bytes());
+fn u32s(v: &[u32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
 fn put_u32(out: &mut Vec<u8>, v: u32) {
@@ -681,7 +841,8 @@ fn put_u32(out: &mut Vec<u8>, v: u32) {
 }
 
 fn put_str(out: &mut Vec<u8>, s: &str) -> Result<()> {
-    put_u16(out, u16::try_from(s.len()).map_err(|_| IndexError::TooLarge("texto"))?);
+    let n = u16::try_from(s.len()).map_err(|_| IndexError::TooLarge("texto"))?;
+    out.extend_from_slice(&n.to_le_bytes());
     out.extend_from_slice(s.as_bytes());
     Ok(())
 }
@@ -732,10 +893,15 @@ impl<'a> Lector<'a> {
         Ok(a)
     }
 
-    fn str_u16(&mut self) -> Result<String> {
+    /// Texto con longitud u16, prestado del búfer original.
+    fn str_ref(&mut self) -> Result<&'a str> {
         let n = self.u16()? as usize;
         let b = self.take(n)?;
-        std::str::from_utf8(b).map(str::to_owned).map_err(|_| IndexError::Corrupt("texto no UTF-8"))
+        std::str::from_utf8(b).map_err(|_| IndexError::Corrupt("texto no UTF-8"))
+    }
+
+    fn str_u16(&mut self) -> Result<String> {
+        self.str_ref().map(str::to_owned)
     }
 
     fn is_done(&self) -> bool {

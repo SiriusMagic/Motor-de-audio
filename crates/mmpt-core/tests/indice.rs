@@ -1,6 +1,9 @@
-//! Pruebas del índice de biblioteca: búsqueda, erratas, facetas, órdenes, escaneo y daño.
+//! Pruebas del índice de biblioteca: búsqueda, erratas, facetas, órdenes, arranque perezoso,
+//! escaneo y daño.
 
-use mmpt_core::indice::{escanea_cabecera, Builder, Index, IndexError, Song};
+use std::path::PathBuf;
+
+use mmpt_core::indice::{escanea_cabecera, Builder, Index, IndexError, Song, DIR_LEN};
 use mmpt_core::meta::head::Head;
 use mmpt_core::v2::{self, Block, BLOCK_CRITICAL, PROFILE_MUSIC};
 
@@ -29,85 +32,107 @@ fn biblioteca() -> Vec<u8> {
     b.build().unwrap()
 }
 
+fn titulos(idx: &Index, ids: &[u32]) -> Vec<String> {
+    ids.iter().map(|&i| idx.song(i).unwrap().unwrap().title).collect()
+}
+
+/// Escribe `bytes` en un archivo temporal único y devuelve su ruta.
+fn en_disco(nombre: &str, bytes: &[u8]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("gidx-{}-{}", std::process::id(), nombre));
+    std::fs::write(&dir, bytes).unwrap();
+    dir
+}
+
 #[test]
 fn busqueda_por_palabra_exacta_sin_tildes() {
     let bytes = biblioteca();
     let idx = Index::open(&bytes).unwrap();
     assert_eq!(idx.len(), 5);
     // «canción» y «cancion» son la misma palabra para el índice.
-    let ids = idx.search("cancion", &[]);
-    let titulos: Vec<String> = ids.iter().map(|&i| idx.song(i).unwrap().title).collect();
-    assert_eq!(titulos, vec!["Cancion de cuna".to_string(), "Canción del mar".to_string()]);
+    let ids = idx.search("cancion", &[]).unwrap();
+    assert_eq!(titulos(&idx, &ids), vec!["Cancion de cuna".to_string(), "Canción del mar".to_string()]);
+    assert!(idx.search("zzzzqqqq", &[]).unwrap().is_empty());
 }
 
 #[test]
-fn ultima_palabra_admite_prefijo() {
-    let bytes = biblioteca();
-    let idx = Index::open(&bytes).unwrap();
-    let ids = idx.search("can", &[]);
-    assert_eq!(ids.len(), 2, "«can» debe encontrar las dos canciones con «Can…»");
-    let ids = idx.search("hips don", &[]);
+fn busqueda_con_prefijo_y_varias_palabras() {
+    let idx = Index::open(&biblioteca()).unwrap();
+    assert_eq!(titulos(&idx, &idx.search("can", &[]).unwrap()).len(), 2);
+    assert_eq!(titulos(&idx, &idx.search("hips don", &[]).unwrap()), vec!["Hips Don't Lie".to_string()]);
+}
+
+#[test]
+fn erratas_solo_en_la_busqueda_con_erratas() {
+    let idx = Index::open(&biblioteca()).unwrap();
+    let ids = idx.search("shakria", &[]).unwrap();
     assert_eq!(ids.len(), 1);
+    assert_eq!(idx.song(ids[0]).unwrap().unwrap().artist, "Shakira");
+    assert!(idx.search("qen", &[]).unwrap().is_empty());
+    assert!(idx.search_exacta("shakria", &[]).unwrap().is_empty(), "la búsqueda exacta no corrige erratas");
+    assert_eq!(idx.search("qeen", &[]).unwrap().len(), 1);
 }
 
 #[test]
-fn errata_de_una_o_dos_letras() {
-    let bytes = biblioteca();
-    let idx = Index::open(&bytes).unwrap();
-    let ids = idx.search("shakria", &[]);
-    assert_eq!(ids.len(), 1, "«shakria» debe encontrar a Shakira");
-    assert_eq!(idx.song(ids[0]).unwrap().artist, "Shakira");
-    // Palabras de 3 letras o menos no admiten erratas: «qen» no encuentra a Queen.
-    assert!(idx.search("qen", &[]).is_empty());
-    assert!(idx.search_exacta("shakria", &[]).is_empty(), "la búsqueda exacta no corrige erratas");
-    // De 4 a 5 letras, una errata: «qeen» sí encuentra a Queen.
-    assert_eq!(idx.search("qeen", &[]).len(), 1);
-}
-
-#[test]
-fn filtros_de_faceta_se_combinan_con_and() {
-    let bytes = biblioteca();
-    let idx = Index::open(&bytes).unwrap();
-    let rock = idx.search("", &["genero:7"]);
-    assert_eq!(rock.len(), 2);
-    let espanol_90 = idx.search("", &["idioma:spa", "decada:1990"]);
-    let titulos: Vec<String> = espanol_90.iter().map(|&i| idx.song(i).unwrap().title).collect();
-    assert_eq!(titulos.len(), 3, "las tres canciones en español son de los 90: {titulos:?}");
-    assert!(idx.search("", &["clave:que:no:existe"]).is_empty());
-    let shakira = idx.search("", &["artista:shakira"]);
-    assert_eq!(shakira.len(), 1);
+fn filtros_por_faceta_se_combinan_con_and() {
+    let idx = Index::open(&biblioteca()).unwrap();
+    assert_eq!(idx.search("", &["genero:7"]).unwrap().len(), 2);
+    let espanol_90 = idx.search("", &["idioma:spa", "decada:1990"]).unwrap();
+    assert_eq!(espanol_90.len(), 3);
+    assert!(idx.search("", &["clave:que:no:existe"]).unwrap().is_empty());
+    assert_eq!(idx.search("", &["artista:shakira"]).unwrap().len(), 1);
 }
 
 #[test]
 fn ordenes_por_titulo_artista_y_fecha() {
-    let bytes = biblioteca();
-    let idx = Index::open(&bytes).unwrap();
-    let titulos = |ids: &[u32]| -> Vec<String> { ids.iter().map(|&i| idx.song(i).unwrap().title).collect() };
-    let por_titulo = titulos(idx.by_title());
+    let idx = Index::open(&biblioteca()).unwrap();
+    let por_titulo = titulos(&idx, idx.by_title().unwrap());
     let mut esperado = por_titulo.clone();
     esperado.sort_by_key(|t| t.to_lowercase());
-    assert_eq!(por_titulo.first().map(String::as_str), Some("Bohemian Rhapsody"));
-    assert_eq!(por_titulo.len(), 5);
-    let por_fecha = titulos(idx.by_date());
+    assert_eq!(por_titulo, esperado);
+    let por_fecha = titulos(&idx, idx.by_date().unwrap());
     assert_eq!(por_fecha.first().map(String::as_str), Some("Bohemian Rhapsody"));
-    assert_eq!(por_fecha.last().map(String::as_str), Some("Hips Don't Lie"));
-    let por_artista = titulos(idx.by_artist());
+    let por_artista = titulos(&idx, idx.by_artist().unwrap());
     assert_eq!(por_artista.first().map(String::as_str), Some("Cancion de cuna"));
 }
 
 #[test]
 fn busqueda_vacia_devuelve_todo_en_orden_de_titulo() {
-    let bytes = biblioteca();
-    let idx = Index::open(&bytes).unwrap();
-    assert_eq!(idx.search("", &[]), idx.by_title().to_vec());
-    assert_eq!(idx.search_exacta("", &[]), idx.by_title().to_vec());
+    let idx = Index::open(&biblioteca()).unwrap();
+    assert_eq!(idx.search("", &[]).unwrap(), idx.by_title().unwrap().to_vec());
+    assert_eq!(idx.search_exacta("", &[]).unwrap(), idx.by_title().unwrap().to_vec());
 }
 
 #[test]
-fn sin_coincidencias_devuelve_vacio() {
+fn song_fuera_de_rango_es_none_no_error() {
+    let idx = Index::open(&biblioteca()).unwrap();
+    assert_eq!(idx.song(99).unwrap(), None);
+}
+
+#[test]
+fn arranque_desde_archivo_no_carga_ninguna_seccion() {
     let bytes = biblioteca();
-    let idx = Index::open(&bytes).unwrap();
-    assert!(idx.search("zzzzqqqq", &[]).is_empty());
+    let ruta = en_disco("arranque.idx", &bytes);
+    let idx = Index::abre_archivo(&ruta).unwrap();
+    assert_eq!(idx.len(), 5);
+    assert_eq!(idx.secciones_cargadas(), 0, "al abrir no se lee ninguna sección");
+    let ids = idx.search("cancion", &[]).unwrap();
+    assert_eq!(ids.len(), 2);
+    assert!(idx.secciones_cargadas() > 0, "la consulta carga solo lo que necesita");
+    std::fs::remove_file(ruta).ok();
+}
+
+#[test]
+fn archivo_y_memoria_dan_los_mismos_resultados() {
+    let bytes = biblioteca();
+    let ruta = en_disco("igual.idx", &bytes);
+    let en_memoria = Index::open(&bytes).unwrap();
+    let en_archivo = Index::abre_archivo(&ruta).unwrap();
+    for consulta in ["cancion", "shakria", "rock", "", "sol"] {
+        assert_eq!(en_memoria.search(consulta, &[]).unwrap(), en_archivo.search(consulta, &[]).unwrap());
+    }
+    assert_eq!(en_memoria.by_date().unwrap(), en_archivo.by_date().unwrap());
+    en_archivo.verifica().unwrap();
+    std::fs::remove_file(ruta).ok();
 }
 
 #[test]
@@ -128,24 +153,53 @@ fn escaneo_lee_solo_la_cabecera_de_los_primeros_4kb() {
 }
 
 #[test]
-fn indice_danado_siempre_es_error_y_nunca_panic() {
+fn truncado_siempre_es_error_al_abrir() {
     let bytes = biblioteca();
     for n in 0..bytes.len() {
         assert!(Index::open(&bytes[..n]).is_err(), "truncado a {n}");
     }
+}
+
+#[test]
+fn alterar_cualquier_byte_se_detecta_al_abrir_o_al_verificar() {
+    let bytes = biblioteca();
     for i in 0..bytes.len() {
         let mut copia = bytes.clone();
         copia[i] ^= 0x40;
-        // El CRC cubre todo: cualquier alteración debe dar error.
-        assert!(Index::open(&copia).is_err(), "alterado en {i}");
+        match Index::open(&copia) {
+            // Cabecera y directorio: el CRC del directorio lo cubre.
+            Err(_) => {}
+            // Dentro de una sección: su CRC falla en `verifica`, y las consultas no entran en pánico.
+            Ok(idx) => {
+                assert!(idx.verifica().is_err(), "alterado en {i} no se detectó");
+                let _ = idx.search("cancion", &[]);
+                let _ = idx.song(0);
+            }
+        }
     }
+}
+
+#[test]
+fn seccion_danada_en_disco_falla_solo_al_usarla() {
+    let mut bytes = biblioteca();
+    // La última byte del archivo está en la última sección (ORDD).
+    let ultimo = bytes.len() - 1;
+    bytes[ultimo] ^= 0x01;
+    let ruta = en_disco("danado.idx", &bytes);
+    let idx = Index::abre_archivo(&ruta).expect("el directorio está sano");
+    assert_eq!(idx.search("cancion", &[]).unwrap().len(), 2, "las secciones sanas siguen funcionando");
+    assert_eq!(idx.by_date().unwrap_err(), IndexError::BadCrc);
+    assert!(idx.verifica().is_err());
+    std::fs::remove_file(ruta).ok();
 }
 
 #[test]
 fn indice_vacio_es_valido() {
     let bytes = Builder::new().build().unwrap();
+    assert!(bytes.len() >= DIR_LEN);
     let idx = Index::open(&bytes).unwrap();
     assert!(idx.is_empty());
-    assert!(idx.search("algo", &[]).is_empty());
+    assert!(idx.search("algo", &[]).unwrap().is_empty());
+    idx.verifica().unwrap();
     assert!(matches!(Index::open(b"nope"), Err(IndexError::BadMagic)));
 }

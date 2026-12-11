@@ -1,9 +1,9 @@
-//! Medición del índice: construye `biblioteca.idx` desde un TSV y mide arranque en frío y consultas.
+//! Medición del índice: construye `biblioteca.idx` desde un TSV y mide arranque, primera consulta y consultas.
 //! Herramienta de medición, no forma parte de la app.
 //!
 //! Uso: cargo run --release -p mmpt-core --example indice_bench -- <datos.tsv> <consultas.txt> <salida.idx>
 
-use std::{fs, time::Instant};
+use std::{fs, path::Path, time::Instant};
 
 use mmpt_core::indice::{Builder, Index, Song};
 
@@ -45,19 +45,37 @@ fn main() {
     fs::write(&args[3], &bytes).expect("escribir");
     println!("canciones={} tamano_bytes={} construir_s={:.3}", texto.lines().count(), bytes.len(), construir);
 
-    // Arranque en frío: leer el archivo y abrirlo, cinco veces.
+    // Arranque en frío: abrir el archivo desde disco (solo cabecera y directorio), 25 veces.
     let mut frio = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..25 {
         let t = Instant::now();
-        let datos = fs::read(&args[3]).unwrap();
-        let idx = Index::open_owned(datos).unwrap();
+        let idx = Index::abre_archivo(Path::new(&args[3])).unwrap();
         frio.push(t.elapsed().as_secs_f64() * 1000.0);
         std::hint::black_box(idx.len());
     }
-    println!("arranque_frio_ms_mediana={:.2}", mediana(frio));
+    println!("arranque_frio_ms_mediana={:.4}", mediana(frio));
 
-    let datos = fs::read(&args[3]).unwrap();
-    let idx = Index::open_owned(datos).unwrap();
+    // Primera consulta en frío: abrir y buscar «cancion», sin erratas (lo que compara con FTS5)
+    // y con erratas. Cada medida carga y verifica solo las secciones que necesita.
+    let mut primera_exacta = Vec::new();
+    let mut primera_erratas = Vec::new();
+    for _ in 0..5 {
+        let t = Instant::now();
+        let idx = Index::abre_archivo(Path::new(&args[3])).unwrap();
+        let n = idx.search_exacta("cancion", &[]).unwrap().len();
+        primera_exacta.push(t.elapsed().as_secs_f64() * 1000.0);
+        std::hint::black_box(n);
+        let t = Instant::now();
+        let idx = Index::abre_archivo(Path::new(&args[3])).unwrap();
+        let n = idx.search("cancion", &[]).unwrap().len();
+        primera_erratas.push(t.elapsed().as_secs_f64() * 1000.0);
+        std::hint::black_box(n);
+    }
+    println!("primera_consulta_exacta_ms_mediana={:.3}", mediana(primera_exacta));
+    println!("primera_consulta_erratas_ms_mediana={:.3}", mediana(primera_erratas));
+
+    let idx = Index::abre_archivo(Path::new(&args[3])).unwrap();
+    idx.verifica().expect("el índice recién construido debe verificar");
     let consultas = fs::read_to_string(&args[2]).expect("leer consultas");
     for q in consultas.lines().filter(|l| !l.trim().is_empty()) {
         let mut exacta = Vec::new();
@@ -66,11 +84,11 @@ fn main() {
         let mut n_erratas = 0;
         for _ in 0..40 {
             let t = Instant::now();
-            let r = idx.search_exacta(q, &[]);
+            let r = idx.search_exacta(q, &[]).unwrap();
             exacta.push(t.elapsed().as_secs_f64() * 1e6);
             n_exacta = r.len();
             let t = Instant::now();
-            let r = idx.search(q, &[]);
+            let r = idx.search(q, &[]).unwrap();
             erratas.push(t.elapsed().as_secs_f64() * 1e6);
             n_erratas = r.len();
         }

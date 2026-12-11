@@ -418,10 +418,10 @@ fn read_u64(d: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(b)
 }
 
-/// Tablas del CRC32 IEEE (reflejado, polinomio 0xEDB88320) para «slicing-by-8»: la tabla `k`
-/// avanza el CRC un byte más por cada nivel, así se procesan 8 bytes por vuelta.
-const CRC_TABLAS: [[u32; 256]; 8] = {
-    let mut t = [[0u32; 256]; 8];
+/// Tablas del CRC32 IEEE (reflejado, polinomio 0xEDB88320) para «slicing-by-16»: la tabla `k`
+/// avanza el CRC `k + 1` bytes, así se procesan 16 bytes por vuelta.
+const CRC_TABLAS: [[u32; 256]; 16] = {
+    let mut t = [[0u32; 256]; 16];
     let mut i = 0;
     while i < 256 {
         let mut c = i as u32;
@@ -434,7 +434,7 @@ const CRC_TABLAS: [[u32; 256]; 8] = {
         i += 1;
     }
     let mut n = 1;
-    while n < 8 {
+    while n < 16 {
         let mut i = 0;
         while i < 256 {
             let previo = t[n - 1][i];
@@ -446,23 +446,33 @@ const CRC_TABLAS: [[u32; 256]; 8] = {
     t
 };
 
-/// CRC32 IEEE (reflejado, polinomio 0xEDB88320), «slicing-by-8». Mismo resultado que la versión
-/// de un byte por vuelta (`crc32_lento`), unas seis veces más rápido.
+/// CRC32 IEEE (reflejado, polinomio 0xEDB88320), «slicing-by-16». Mismo resultado que la versión
+/// de un byte por vuelta (`crc32_lento`).
 pub fn crc32(data: &[u8]) -> u32 {
     let t = &CRC_TABLAS;
     let mut crc = 0xFFFF_FFFFu32;
-    let mut bloques = data.chunks_exact(8);
+    let mut bloques = data.chunks_exact(16);
     for b in &mut bloques {
         let uno = crc ^ u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         let dos = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
-        crc = t[7][(uno & 0xFF) as usize]
-            ^ t[6][((uno >> 8) & 0xFF) as usize]
-            ^ t[5][((uno >> 16) & 0xFF) as usize]
-            ^ t[4][(uno >> 24) as usize]
-            ^ t[3][(dos & 0xFF) as usize]
-            ^ t[2][((dos >> 8) & 0xFF) as usize]
-            ^ t[1][((dos >> 16) & 0xFF) as usize]
-            ^ t[0][(dos >> 24) as usize];
+        let tres = u32::from_le_bytes([b[8], b[9], b[10], b[11]]);
+        let cuatro = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+        crc = t[15][(uno & 0xFF) as usize]
+            ^ t[14][((uno >> 8) & 0xFF) as usize]
+            ^ t[13][((uno >> 16) & 0xFF) as usize]
+            ^ t[12][(uno >> 24) as usize]
+            ^ t[11][(dos & 0xFF) as usize]
+            ^ t[10][((dos >> 8) & 0xFF) as usize]
+            ^ t[9][((dos >> 16) & 0xFF) as usize]
+            ^ t[8][(dos >> 24) as usize]
+            ^ t[7][(tres & 0xFF) as usize]
+            ^ t[6][((tres >> 8) & 0xFF) as usize]
+            ^ t[5][((tres >> 16) & 0xFF) as usize]
+            ^ t[4][(tres >> 24) as usize]
+            ^ t[3][(cuatro & 0xFF) as usize]
+            ^ t[2][((cuatro >> 8) & 0xFF) as usize]
+            ^ t[1][((cuatro >> 16) & 0xFF) as usize]
+            ^ t[0][(cuatro >> 24) as usize];
     }
     for &byte in bloques.remainder() {
         crc = t[0][((crc ^ byte as u32) & 0xFF) as usize] ^ (crc >> 8);

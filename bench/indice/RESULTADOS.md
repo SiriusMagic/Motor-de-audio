@@ -49,3 +49,41 @@ Las medidas de búsqueda no cambian, porque el CRC solo corre al abrir.
 
 Lo que queda: el CRC de todo el archivo (~19 ms) y la lectura completa (~5 ms). Bajar más exige cambiar
 la forma de verificar (CRC por sección y lectura parcial), que es una decisión de formato y no solo de código.
+
+## Índice v2: arranque perezoso y verificación por sección
+
+Formato GIDX v2 (ver cabecera de `crates/mmpt-core/src/indice/mod.rs`). Al abrir se leen solo la cabecera
+y el directorio (167 bytes). Cada sección se lee y se verifica con su CRC la primera vez que la usa una
+consulta. `verifica()` las comprueba todas. CRC en slicing-by-16.
+
+Medición con `indice_bench` sobre 200 000 canciones, archivo en disco, caché del SO caliente:
+
+| Medida | Índice v2 | FTS5 (SQLite 3.53) |
+|---|---|---|
+| Abrir (`abre_archivo` / `sqlite3.connect`), mediana | **0,0010 ms** | 0,0218 ms |
+| Primera consulta «cancion», sin erratas, abriendo de nuevo | **1,07 ms** | 0,22 ms |
+| Primera consulta «cancion», con erratas | 2,58 ms | no aplica (FTS5 no corrige erratas) |
+
+Objetivo «apertura ≤ 0,10 ms»: **cumplido** (unas 20 veces por debajo de FTS5 en apertura).
+
+La primera consulta **no** cumple la paridad con FTS5. La cuenta: TERM (0,09 MB) y POST (1,25 MB) se leen
+y se verifican con CRC; el CRC es casi todo el coste (unos 0,7 ms de 1,07). La variante con erratas
+además recorre el diccionario entero y carga ORDT (0,8 MB) para ordenar resultados.
+
+Consultas ya calientes (sin cambios respecto de la versión anterior, la carga es única):
+
+| Consulta | Resultados | Exacta, µs | FTS5, µs |
+|---|---|---|---|
+| cancion | 0 | 1,2 | 6,0 |
+| ca | 32 227 | 1 411 | 3 466 |
+| can | 786 | 17,9 | 67 |
+| ro mi | 876 | 639 | 2 689 |
+| la luna | 0 | 47 | 10 |
+| bohemian ma | 0 | 0,9 | 1 773 |
+| sol | 28 827 | 1 271 | 3 400 |
+| zu | 25 846 | 1 128 | 2 932 |
+| ventan | 586 | 12,9 | 58 |
+| mor brebe | 27 | 40,7 | 87 |
+
+Pendiente, según el dueño: bajar la primera consulta exige verificar POST por bloques en vez de por sección,
+o aceptar ~1 ms. Medido por el mismo método en `indice_bench` (sección «Primera consulta»).
