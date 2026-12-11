@@ -8,7 +8,7 @@
 //! duración puede diferir de la de la fuente en unos milisegundos. Opus no está: Symphonia no
 //! trae decodificador de Opus.
 
-use std::fs::File;
+use std::io::Cursor;
 use std::path::Path;
 
 use mmpt_core::gosbi::Pcm;
@@ -23,12 +23,18 @@ use symphonia::core::meta::MetadataOptions;
 /// Decodifica la primera pista de audio de un archivo con pérdida a PCM de 24 bits.
 /// El formato se reconoce por el contenido; la extensión solo es una pista.
 pub fn decodifica(path: &Path) -> Result<Pcm, String> {
-    let file = File::open(path).map_err(|e| format!("abrir entrada: {e}"))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let data = std::fs::read(path).map_err(|e| format!("abrir entrada: {e}"))?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    decodifica_bytes(data, ext)
+}
+
+/// Igual que [`decodifica`], desde bytes en memoria (sirve también para descriptores de Android).
+pub fn decodifica_bytes(data: Vec<u8>, extension: &str) -> Result<Pcm, String> {
+    let mss = MediaSourceStream::new(Box::new(Cursor::new(data)), Default::default());
 
     let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
+    if !extension.is_empty() {
+        hint.with_extension(extension);
     }
 
     let mut format = symphonia::default::get_probe()

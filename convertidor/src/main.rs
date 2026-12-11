@@ -9,15 +9,13 @@
 //!   convertidor aac  <entrada.m4a>  <salida.mmpt2>   importa AAC (M4A/MP4), con pérdida en la fuente
 //!   convertidor mp3  <entrada.mmpt> <salida.mp3> [kbps]  exporta para compartir
 
-mod con_perdida;
-mod importa;
 mod lame;
-mod mmpt;
 
 use std::{env, fs, path::Path, process};
 
-use importa::{flac, wav};
-use mmpt::{pcm_from_mmpt, write_mmpt2, Ficha};
+use convertidor::con_perdida;
+use convertidor::importa::{flac, wav};
+use convertidor::mmpt::{pcm_from_mmpt, write_mmpt2, Ficha};
 
 fn main() {
     if let Err(e) = run() {
