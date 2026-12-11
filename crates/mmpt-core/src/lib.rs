@@ -11,6 +11,7 @@
 //! - [`video`]: bloques de vídeo (DCT 8x8, Huffman); en construcción.
 
 pub mod container;
+pub mod v2;
 pub mod dsp;
 pub mod flac;
 pub mod gosbi;

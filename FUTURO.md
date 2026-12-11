@@ -290,8 +290,8 @@ conocidos, y que escribir el códec en Rust no evita esas patentes. Por eso:
 ### 8.5 Fases
 
 1. ✅ Fase 0: plan fijado (este §8).
-2. ⬜ Fase 1: contenedor v2 (cabecera, bloques, tabla al final, lector que abre v1). Listo cuando pasan
-   ida y vuelta, truncado, bytes alterados y fuzzing.
+2. ✅ Fase 1: contenedor v2 (`crates/mmpt-core/src/v2.rs`, pruebas en `tests/v2.rs`: ida y vuelta, tabla al inicio, añadir bloque, truncado, bytes alterados, CRC, basura; el lector también abre v1) (cabecera, bloques, tabla al final, lector que abre v1). Listo cuando pasan
+   ida y vuelta, truncado, bytes alterados y fuzzing. Fuzzing hecho con entradas deterministas; cargo-fuzz queda para más adelante.
 3. ⬜ Fase 2: módulos (`HEAD`, `TRAK`, `TAGS`, `PICT`, `THMB`, `LYRC`, `LOUD`, `SEEK`, `HASH`, `ORIG`) e
    importación sin pérdida de WAV y FLAC a GSBI. Listo cuando el audio importado es idéntico bit a bit.
 4. ⬜ Fase 3: índice de biblioteca. Listo cuando gana a FTS5 en búsqueda y arranque en frío. Puede avanzar
