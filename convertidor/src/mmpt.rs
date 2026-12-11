@@ -10,11 +10,13 @@
 //! - `HASH` (no crítico): MD5 del PCM.
 //! - `SEEK` (no crítico): puntos de salto por bloque GSBI.
 //! - `TAGS` (no crítico): etiquetas de la fuente, si las tiene.
+//! - `PICT` (no crítico): portada de la fuente, si la tiene.
+//! - `LYRC` (no crítico): letra de la fuente, si la tiene (sin tiempos: todas las líneas a 0 ms).
 //! - `ORIG` (no crítico): de dónde vino la fuente.
 
 use mmpt_core::container::KIND_AUDIO;
 use mmpt_core::gosbi::{self, Pcm};
-use mmpt_core::meta::{hash, head::Head, loud, orig, seek::SeekTable, tags::Tags, trak::Trak};
+use mmpt_core::meta::{hash, head::Head, loud, lyrc::Lyrics, orig, pict::Picture, seek::SeekTable, tags::Tags, trak::Trak};
 use mmpt_core::v2::{self, AnyContainer, Block, BLOCK_CRITICAL, PROFILE_MUSIC};
 
 /// Bits de la máscara de módulos de HEAD.
@@ -23,6 +25,8 @@ const MOD_LOUD: u32 = 1 << 1;
 const MOD_HASH: u32 = 1 << 2;
 const MOD_SEEK: u32 = 1 << 3;
 const MOD_ORIG: u32 = 1 << 4;
+const MOD_PICT: u32 = 1 << 5;
+const MOD_LYRC: u32 = 1 << 6;
 
 /// Datos de la fuente que van a HEAD, TAGS y ORIG.
 #[derive(Debug, Default)]
@@ -32,6 +36,28 @@ pub struct Ficha {
     pub album: String,
     pub etiquetas: Vec<(String, String)>,
     pub origen: String,
+    /// Año de la grabación (0 si no se sabe).
+    pub anio: u16,
+    pub portada: Option<Picture>,
+    pub letras: Option<Lyrics>,
+}
+
+impl Ficha {
+    /// Ficha con lo que trae la fuente; `titulo` es el de reserva si la fuente no trae título.
+    pub fn con_extras(titulo: &str, origen: String, extras: crate::etiquetas::Extras) -> Ficha {
+        let mut etiquetas = extras.etiquetas;
+        etiquetas.push((crate::etiquetas::MARCA_FUENTE.into(), "1".into()));
+        Ficha {
+            titulo: extras.titulo.unwrap_or_else(|| titulo.into()),
+            artista: extras.artista.unwrap_or_default(),
+            album: extras.album.unwrap_or_default(),
+            etiquetas,
+            origen,
+            anio: extras.anio,
+            portada: extras.portada,
+            letras: extras.letras.as_deref().and_then(crate::etiquetas::letras_lyrc),
+        }
+    }
 }
 
 /// Extrae el PCM de la primera pista de audio, sea v1 o v2.
@@ -62,13 +88,8 @@ pub fn write_mmpt2(pcm: &Pcm, ficha: &Ficha) -> Result<Vec<u8>, String> {
     let fotogramas = pcm.samples.len() as u64 / ch.max(1);
 
     let mut modulos = MOD_LOUD | MOD_HASH | MOD_SEEK;
-    let etiquetas = Tags { entries: ficha.etiquetas.clone() };
-    let tags_bytes = if etiquetas.entries.is_empty() {
-        None
-    } else {
-        modulos |= MOD_TAGS;
-        Some(etiquetas.encode().map_err(|e| e.to_string())?)
-    };
+    let meta = BloquesFicha::de(ficha)?;
+    modulos |= meta.modulos;
     let origen = orig::encode(&ficha.origen);
     if !ficha.origen.is_empty() {
         modulos |= MOD_ORIG;
@@ -82,7 +103,7 @@ pub fn write_mmpt2(pcm: &Pcm, ficha: &Ficha) -> Result<Vec<u8>, String> {
         sample_rate: pcm.sample_rate,
         channels: pcm.channels,
         bits: pcm.bits,
-        year: 0,
+        year: ficha.anio,
         genre_id: 0,
         lang: *b"und",
         modules: modulos,
@@ -116,13 +137,80 @@ pub fn write_mmpt2(pcm: &Pcm, ficha: &Ficha) -> Result<Vec<u8>, String> {
         Block { ty: *b"HASH", flags: 0, version: 1, payload: &hash_bytes },
         Block { ty: *b"SEEK", flags: 0, version: 1, payload: &seek_bytes },
     ];
-    if let Some(t) = &tags_bytes {
-        bloques.push(Block { ty: *b"TAGS", flags: 0, version: 1, payload: t });
-    }
+    meta.anade(&mut bloques);
     if !ficha.origen.is_empty() {
         bloques.push(Block { ty: *b"ORIG", flags: 0, version: 1, payload: &origen });
     }
     v2::write(PROFILE_MUSIC, 0, &bloques).map_err(|e| e.to_string())
+}
+
+/// Bloques TAGS, PICT y LYRC ya codificados, y sus bits de módulo en HEAD.
+struct BloquesFicha {
+    tags: Option<Vec<u8>>,
+    pict: Option<Vec<u8>>,
+    lyrc: Option<Vec<u8>>,
+    modulos: u32,
+}
+
+impl BloquesFicha {
+    fn de(ficha: &Ficha) -> Result<Self, String> {
+        let mut modulos = 0;
+        let tags = if ficha.etiquetas.is_empty() {
+            None
+        } else {
+            modulos |= MOD_TAGS;
+            Some(Tags { entries: ficha.etiquetas.clone() }.encode().map_err(|e| e.to_string())?)
+        };
+        // Una portada o una letra que no se pueda codificar no impide convertir la canción.
+        let pict = ficha.portada.as_ref().and_then(|p| p.encode().ok());
+        if pict.is_some() {
+            modulos |= MOD_PICT;
+        }
+        let lyrc = ficha.letras.as_ref().and_then(|l| l.encode().ok());
+        if lyrc.is_some() {
+            modulos |= MOD_LYRC;
+        }
+        Ok(BloquesFicha { tags, pict, lyrc, modulos })
+    }
+
+    fn anade<'a>(&'a self, bloques: &mut Vec<Block<'a>>) {
+        for (ty, datos) in [(*b"TAGS", &self.tags), (*b"PICT", &self.pict), (*b"LYRC", &self.lyrc)] {
+            if let Some(d) = datos {
+                bloques.push(Block { ty, flags: 0, version: 1, payload: d });
+            }
+        }
+    }
+}
+
+/// Reescribe la ficha (HEAD, TAGS, PICT, LYRC) de un `.mmpt2` sin tocar el audio: los demás bloques se copian tal
+/// cual. Lo que la ficha nueva no trae (por ejemplo, sin portada) desaparece; el resto de HEAD (duración, formato) se
+/// conserva. Sirve para completar archivos convertidos antes de que el convertidor guardara etiquetas.
+pub fn reescribe_ficha(mmpt2: &[u8], ficha: &Ficha) -> Result<Vec<u8>, String> {
+    let c = v2::Mmpt2::open(mmpt2).map_err(|e| e.to_string())?;
+    if c.profile() != PROFILE_MUSIC {
+        return Err("no es un .mmpt2 de música".into());
+    }
+    let vieja = c.block(*b"HEAD").ok_or("sin bloque HEAD")?;
+    let vieja = Head::decode(vieja.payload).map_err(|e| e.to_string())?;
+    let meta = BloquesFicha::de(ficha)?;
+    let head = Head {
+        title: recorta(&ficha.titulo, 255),
+        artist: recorta(&ficha.artista, 255),
+        album: recorta(&ficha.album, 255),
+        year: if ficha.anio != 0 { ficha.anio } else { vieja.year },
+        modules: (vieja.modules & !(MOD_TAGS | MOD_PICT | MOD_LYRC)) | meta.modulos,
+        ..vieja
+    }
+    .encode()
+    .map_err(|e| e.to_string())?;
+    let mut bloques = vec![Block { ty: *b"HEAD", flags: BLOCK_CRITICAL, version: 1, payload: &head }];
+    for b in c.blocks() {
+        if !matches!(&b.ty, b"HEAD" | b"TAGS" | b"PICT" | b"LYRC") {
+            bloques.push(Block { ty: b.ty, flags: b.flags, version: b.version, payload: b.payload });
+        }
+    }
+    meta.anade(&mut bloques);
+    v2::write(PROFILE_MUSIC, c.flags() & !v2::FLAG_TABLE_FIRST, &bloques).map_err(|e| e.to_string())
 }
 
 fn trak_codec() -> u8 {

@@ -572,6 +572,72 @@ pub fn read_comments(data: &[u8]) -> Vec<(String, String)> {
     out
 }
 
+/// Imagen de un bloque `PICTURE` (tipo 6) de FLAC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlacPicture {
+    /// true si es la portada frontal (tipo de imagen 3).
+    pub front: bool,
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
+/// Imagen de los bloques `PICTURE`: la portada frontal si la hay; si no, la primera imagen. Solo lee; un bloque
+/// dañado se ignora.
+pub fn read_picture(data: &[u8]) -> Option<FlacPicture> {
+    if data.len() < 4 || &data[..4] != b"fLaC" {
+        return None;
+    }
+    let mut pos = 4usize;
+    let mut found: Option<FlacPicture> = None;
+    while let Some(&head) = data.get(pos) {
+        let last = head & 0x80 != 0;
+        let kind = head & 0x7F;
+        let Ok(len) = be_u24(data, pos.checked_add(1)?) else { break };
+        let len = len as usize;
+        pos = pos.checked_add(4)?;
+        let Some(body) = data.get(pos..pos.saturating_add(len)) else { break };
+        if kind == 6 {
+            if let Some(p) = parse_picture(body) {
+                if p.front || found.is_none() {
+                    let front = p.front;
+                    found = Some(p);
+                    if front {
+                        break;
+                    }
+                }
+            }
+        }
+        pos = pos.checked_add(len)?;
+        if last {
+            break;
+        }
+    }
+    found
+}
+
+fn be_u32_at(d: &[u8], at: usize) -> Option<usize> {
+    let b = d.get(at..at.checked_add(4)?)?;
+    Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+}
+
+/// Tipo (u32) · MIME (u32 + texto) · descripción (u32 + texto) · ancho, alto, bits, colores (4 × u32) · datos (u32 + bytes).
+fn parse_picture(body: &[u8]) -> Option<FlacPicture> {
+    let kind = be_u32_at(body, 0)?;
+    let mime_len = be_u32_at(body, 4)?;
+    let mime_end = 8usize.checked_add(mime_len)?;
+    let mime = std::str::from_utf8(body.get(8..mime_end)?).ok()?.to_owned();
+    let desc_len = be_u32_at(body, mime_end)?;
+    let after_desc = mime_end.checked_add(4)?.checked_add(desc_len)?;
+    let data_len_at = after_desc.checked_add(16)?;
+    let data_len = be_u32_at(body, data_len_at)?;
+    let start = data_len_at.checked_add(4)?;
+    let data = body.get(start..start.checked_add(data_len)?)?.to_vec();
+    if data.is_empty() {
+        return None;
+    }
+    Some(FlacPicture { front: kind == 3, mime, data })
+}
+
 fn le_u32(d: &[u8], at: usize) -> Option<usize> {
     let b = d.get(at..at.checked_add(4)?)?;
     Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
@@ -599,6 +665,44 @@ fn parse_vorbis_comments(body: &[u8], out: &mut Vec<(String, String)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn picture_block(kind: u32, mime: &str, data: &[u8], last: bool) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&kind.to_be_bytes());
+        body.extend_from_slice(&(mime.len() as u32).to_be_bytes());
+        body.extend_from_slice(mime.as_bytes());
+        body.extend_from_slice(&3u32.to_be_bytes());
+        body.extend_from_slice(b"abc");
+        body.extend_from_slice(&[0u8; 16]);
+        body.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        body.extend_from_slice(data);
+        let mut out = vec![6 | if last { 0x80 } else { 0 }];
+        let n = body.len() as u32;
+        out.extend_from_slice(&[(n >> 16) as u8, (n >> 8) as u8, n as u8]);
+        out.extend_from_slice(&body);
+        out
+    }
+
+    #[test]
+    fn picture_prefers_front_cover_and_survives_damage() {
+        let mut flac = b"fLaC".to_vec();
+        flac.extend(picture_block(4, "image/png", b"\x89PNGback", false));
+        flac.extend(picture_block(3, "image/jpeg", &[0xFF, 0xD8, 0xFF, 7], true));
+        let p = read_picture(&flac).unwrap();
+        assert!(p.front);
+        assert_eq!(p.mime, "image/jpeg");
+        assert_eq!(p.data, vec![0xFF, 0xD8, 0xFF, 7]);
+        for cut in 0..flac.len() {
+            let _ = read_picture(&flac[..cut]);
+        }
+        let mut altered = flac.clone();
+        for i in 4..altered.len() {
+            altered[i] ^= 0xA5;
+            let _ = read_picture(&altered);
+            altered[i] ^= 0xA5;
+        }
+        assert!(read_picture(b"RIFF").is_none());
+    }
 
     #[test]
     fn rejects_missing_magic() {

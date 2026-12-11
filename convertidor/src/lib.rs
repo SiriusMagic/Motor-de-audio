@@ -5,35 +5,30 @@
 //! (`src/main.rs`), que además exporta a MP3 con LAME del sistema. La exportación no está en la biblioteca.
 
 pub mod con_perdida;
+pub mod etiquetas;
 pub mod importa;
 pub mod mmpt;
 
 use importa::{flac, wav};
+pub use mmpt::reescribe_ficha;
 use mmpt::{write_mmpt2, Ficha};
 
 /// Convierte el contenido de un archivo de audio (cualquier formato soportado) a `.mmpt2`.
 ///
 /// El formato se reconoce por el contenido (cabecera RIFF, fLaC, o Symphonia para MP3/AAC/Vorbis).
 /// `extension` solo sirve de pista, y `titulo` es el de reserva si el archivo no trae etiquetas.
+/// Las etiquetas, la portada y la letra de la fuente pasan al `.mmpt2` (`TAGS`, `PICT`, `LYRC`).
 /// Nunca entra en pánico con datos dañados: devuelve `Err`.
 pub fn a_mmpt2(data: &[u8], extension: &str, titulo: &str) -> Result<Vec<u8>, String> {
     let ext = extension.to_ascii_lowercase();
     if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WAVE" {
         let pcm = wav::decode(data).map_err(|e| format!("WAV: {e}"))?;
-        let ficha = Ficha { titulo: titulo.into(), origen: "WAV (PCM), sin pérdida".into(), ..Ficha::default() };
+        let ficha = Ficha::con_extras(titulo, "WAV (PCM), sin pérdida".into(), etiquetas::Extras::default());
         return write_mmpt2(&pcm, &ficha);
     }
     if data.starts_with(b"fLaC") {
         let pcm = flac::decode(data).map_err(|e| format!("FLAC: {e}"))?;
-        let etiquetas = flac::read_comments(data);
-        let buscar = |clave: &str| etiquetas.iter().find(|(k, _)| k == clave).map(|(_, v)| v.clone());
-        let ficha = Ficha {
-            titulo: buscar("TITLE").unwrap_or_else(|| titulo.into()),
-            artista: buscar("ARTIST").unwrap_or_default(),
-            album: buscar("ALBUM").unwrap_or_default(),
-            etiquetas,
-            origen: "FLAC, sin pérdida".into(),
-        };
+        let ficha = Ficha::con_extras(titulo, "FLAC, sin pérdida".into(), etiquetas::leer(data, "flac"));
         return write_mmpt2(&pcm, &ficha);
     }
     let origen = match ext.as_str() {
@@ -43,10 +38,14 @@ pub fn a_mmpt2(data: &[u8], extension: &str, titulo: &str) -> Result<Vec<u8>, St
         _ => "audio con pérdida",
     };
     let pcm = con_perdida::decodifica_bytes(data.to_vec(), &ext)?;
-    let ficha = Ficha {
-        titulo: titulo.into(),
-        origen: format!("{origen}; decodificado a PCM de 24 bits"),
-        ..Ficha::default()
-    };
+    let ficha = Ficha::con_extras(titulo, format!("{origen}; decodificado a PCM de 24 bits"), etiquetas::leer(data, &ext));
     write_mmpt2(&pcm, &ficha)
+}
+
+/// Completa la ficha de un `.mmpt2` ya convertido con las etiquetas, la portada y la letra de su fuente, sin volver a
+/// decodificar ni codificar el audio (solo se leen los metadatos de la fuente). `titulo` es el de reserva.
+/// El resultado lleva la marca [`etiquetas::MARCA_FUENTE`], así que no hace falta repetirlo.
+pub fn completa_ficha(mmpt2: &[u8], fuente: &[u8], extension: &str, titulo: &str) -> Result<Vec<u8>, String> {
+    let extras = etiquetas::leer(fuente, &extension.to_ascii_lowercase());
+    reescribe_ficha(mmpt2, &Ficha::con_extras(titulo, String::new(), extras))
 }

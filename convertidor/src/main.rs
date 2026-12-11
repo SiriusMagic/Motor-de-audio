@@ -13,7 +13,7 @@ mod lame;
 
 use std::{env, fs, path::Path, process};
 
-use convertidor::con_perdida;
+use convertidor::{con_perdida, etiquetas};
 use convertidor::importa::{flac, wav};
 use convertidor::mmpt::{pcm_from_mmpt, write_mmpt2, Ficha};
 
@@ -66,25 +66,16 @@ fn importa_wav(entrada: &Path, salida: &Path) -> Result<(), String> {
 fn importa_flac(entrada: &Path, salida: &Path) -> Result<(), String> {
     let data = fs::read(entrada).map_err(|e| format!("leer entrada: {e}"))?;
     let pcm = flac::decode(&data).map_err(|e| format!("FLAC: {e}"))?;
-    let etiquetas = flac::read_comments(&data);
-    let buscar = |clave: &str| etiquetas.iter().find(|(k, _)| k == clave).map(|(_, v)| v.clone());
-    let ficha = Ficha {
-        titulo: buscar("TITLE").unwrap_or_else(|| titulo_de(entrada)),
-        artista: buscar("ARTIST").unwrap_or_default(),
-        album: buscar("ALBUM").unwrap_or_default(),
-        etiquetas,
-        origen: "FLAC, sin pérdida".into(),
-    };
+    let ficha = Ficha::con_extras(&titulo_de(entrada), "FLAC, sin pérdida".into(), etiquetas::leer(&data, "flac"));
     guarda(salida, write_mmpt2(&pcm, &ficha)?)
 }
 
 fn importa_con_perdida(entrada: &Path, salida: &Path, formato: &str) -> Result<(), String> {
-    let pcm = con_perdida::decodifica(entrada)?;
-    let ficha = Ficha {
-        titulo: titulo_de(entrada),
-        origen: format!("{formato}, con pérdida; decodificado a PCM de 24 bits"),
-        ..Ficha::default()
-    };
+    let data = fs::read(entrada).map_err(|e| format!("leer entrada: {e}"))?;
+    let ext = entrada.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let pcm = con_perdida::decodifica_bytes(data.clone(), &ext)?;
+    let ficha = Ficha::con_extras(&titulo_de(entrada), format!("{formato}, con pérdida; decodificado a PCM de 24 bits"),
+        etiquetas::leer(&data, &ext));
     guarda(salida, write_mmpt2(&pcm, &ficha)?)
 }
 

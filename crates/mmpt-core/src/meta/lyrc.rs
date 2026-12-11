@@ -1,5 +1,5 @@
 //! Bloque `LYRC`: letras por línea y, si se quiere, por palabra (no crítico). Un bloque por idioma;
-//! una traducción es otro bloque con otro idioma.
+//! una traducción es otro bloque con otro idioma. Una letra sin tiempos lleva todas las líneas a 0 ms.
 //!
 //! Disposición: idioma (3 letras) · número de líneas (u32). Por línea: inicio en ms (u32), texto
 //! (2 bytes de longitud), número de palabras (u16). Por palabra: inicio en ms (u32), texto (1 byte de longitud).
