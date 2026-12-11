@@ -1,5 +1,6 @@
 [package]
 name = "mmpt-core"
+license = "Apache-2.0"
 version = "0.1.0"
 edition = "2021"
 description = "Núcleo propio de audio y contenedor MMPT. Sin dependencias externas."
