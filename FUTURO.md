@@ -233,3 +233,70 @@ Un identificador desconocido **no** impide abrir el archivo: se lista y se devue
 3. ⬜ Interfaz común de pistas (MP4 y MMPT detrás de la misma API).
 4. ⬜ Balanceado (MDCT) como códec 2.
 5. ⬜ MMPT5 como códec 3, solo cuando se mida de ida y vuelta.
+
+---
+
+## 8. Plan GOSBIN: MMPT2 (música) y MMPT5 (vídeo)
+
+Origen: documento «GOSBIN Motor: MMPT2 y MMPT5, todo hacia tu motor» (dic 2026).
+Este §8 recoge el plan y lo ajusta a las reglas de §4 y de `CLAUDE.md`, que siguen vigentes.
+
+### 8.1 Decisiones
+
+- **Formatos propios:** `.mmpt2` para música y `.mmpt5` para vídeo, en un solo contenedor MMPT v2
+  (evolución de v1 de §7). Los archivos v1 siguen abriéndose.
+- **Guardar una vez, sin pérdida:** cada pista conserva la frecuencia y profundidad de su fuente. Nunca
+  se recomprime al cambiar de modo.
+- **Modos = perfiles de salida:** Ahorro, Balanceado, Cine, Dormilón y Deportes actúan al reproducir
+  (remuestreo, efectos, volumen), no sobre el archivo.
+- **Importación:** cada formato ajeno tiene su lector propio en Rust, escrito desde su especificación
+  pública. Los lectores solo leen; el motor escribe un formato ajeno únicamente al compartir (copia
+  temporal a FLAC; vídeo a MP4 para entregar).
+- **Índice de biblioteca** (`.gosbin/biblioteca.idx`, FST + listas + bitsets): fase 3, medido contra FTS5.
+- **Fuentes con pérdida** (MP3, AAC, Opus, Vorbis): se importan tal cual suenan; `ORIG` deja anotada la
+  fuente. La pérdida original no se recupera.
+
+### 8.2 Reglas que se mantienen
+
+- Cada lector se escribe desde la especificación pública. Si se lee código de otro proyecto para entender
+  su arquitectura, **su fuente se anota en este documento** (regla 2 de `CLAUDE.md`). No se traduce código
+  de terceros ni se oculta de dónde viene.
+- Sin dependencias en `mmpt-core`. Cada dependencia nueva se justifica aquí con su licencia antes de entrar.
+- Cada lector de datos externos: prueba contra referencia exacta, prueba de datos truncados, prueba de
+  bytes alterados sin `panic`, y fuzzing.
+- ffmpeg/ffprobe solo como oráculo de pruebas (regla 5).
+
+### 8.3 Patentes y licencias
+
+Ver §5. El documento de origen indica que AAC, H.264, HEVC, Opus y AV1 tienen pools de patentes
+conocidos, y que escribir el códec en Rust no evita esas patentes. Por eso:
+
+- Importar esos formatos con pérdida (fases 4 y 5) queda sujeto a la revisión de patentes de §2.5 y §5.
+- ❓ Usar el decodificador del propio teléfono (`AMediaCodec`, API C del NDK) para AAC, H.264 y HEVC: decisión
+  tuya, porque cambia la dependencia de plataforma.
+- ❓ El documento de origen dice que FLAC no tiene pool de patentes conocido; §5 aún lo lista como si lo
+  tuviera. Corregir §5 cuando lo decidas.
+
+### 8.4 Inventario de dependencias (Fase 0)
+
+| Pieza | Licencia | Uso | Estado |
+|---|---|---|---|
+| `mmpt-core` | — | Núcleo | Sin dependencias |
+| ffmpeg / ffprobe | LGPL con partes GPL | Oráculo de pruebas, no se enlaza ni se ejecuta en la app | Permitido solo en pruebas |
+| Especificaciones: RFC 9639 (FLAC), RFC 9043 (FFV1), RFC 9559 (Matroska), ISO 11172-3 (MP3) | Públicas | Referencia para lectores y escritores | Lectura |
+
+### 8.5 Fases
+
+1. ✅ Fase 0: plan fijado (este §8).
+2. ⬜ Fase 1: contenedor v2 (cabecera, bloques, tabla al final, lector que abre v1). Listo cuando pasan
+   ida y vuelta, truncado, bytes alterados y fuzzing.
+3. ⬜ Fase 2: módulos (`HEAD`, `TRAK`, `TAGS`, `PICT`, `THMB`, `LYRC`, `LOUD`, `SEEK`, `HASH`, `ORIG`) e
+   importación sin pérdida de WAV y FLAC a GSBI. Listo cuando el audio importado es idéntico bit a bit.
+4. ⬜ Fase 3: índice de biblioteca. Listo cuando gana a FTS5 en búsqueda y arranque en frío. Puede avanzar
+   en paralelo con la fase 2 (solo necesita `HEAD`).
+5. ⬜ Fase 4: perfiles de reproducción y lectores con pérdida (MP3, AAC, Opus, Vorbis). Listo cuando cada
+   lector coincide con ffmpeg como oráculo y cada modo se mide en batería.
+6. ⬜ Fase 5: vídeo `.mmpt5` (ciclo I/P/B medido, modo sin pérdida para grabaciones propias, lectores de
+   MP4 y MKV). Listo cuando la ida y vuelta de vídeo completo está medida.
+7. ⬜ Fase 6: compartir y migrar (exportar a FLAC; Stone, Stone Video, Grabadora y Archivos pasan al motor
+   nuevo y se retira MPT4).
