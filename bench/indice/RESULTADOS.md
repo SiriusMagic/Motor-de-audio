@@ -29,3 +29,23 @@ La búsqueda con erratas (`search`) da, en mediana: cancion 666 µs (4 041 resul
 
 Conclusión: el criterio de la fase 3 no se cumple en arranque en frío. En búsqueda gana en
 consultas de muchos resultados y pierde en las de pocos.
+
+## Mejora del arranque en frío (CRC «slicing-by-8»)
+
+Causa medida con `crates/mmpt-core/examples/arranque_mide.rs` (medianas de 15 ejecuciones):
+
+| Etapa | Antes | Después |
+|---|---|---|
+| Leer el archivo (caché del SO) | 4,6 ms | 5,1 ms |
+| CRC32 del archivo completo | 63,1 ms | 19,4 ms |
+| Abrir (validar y construir estructuras, sin leer) | 68,1 ms total | 24,4 ms total |
+
+El CRC pasó de un byte por vuelta a 8 bytes por vuelta (`v2::crc32`). El resultado es el mismo: vectores
+conocidos y comparación con la versión lenta en todas las longitudes hasta 1000 bytes. El formato del
+índice no cambió, y el índice de 200 000 canciones sigue abriendo.
+
+Benchmark completo tras el cambio: arranque en frío **27,4 ms** (antes 76,3 ms). FTS5 sigue en 0,10 ms.
+Las medidas de búsqueda no cambian, porque el CRC solo corre al abrir.
+
+Lo que queda: el CRC de todo el archivo (~19 ms) y la lectura completa (~5 ms). Bajar más exige cambiar
+la forma de verificar (CRC por sección y lectura parcial), que es una decisión de formato y no solo de código.
