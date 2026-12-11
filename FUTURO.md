@@ -46,6 +46,7 @@ referencia exacta cuando existe.
 | **Lector FLAC propio** (decodificación desde la especificación) | ✅ | `crates/mmpt-core/src/flac.rs` | Exacto frente a ffmpeg en 16 y 24 bits, mono y estéreo. CRC-8/16. Sin `panic` con datos malformados. |
 | ~~Hi-Fi de MMPT2 enrutado a GSBI~~ | 🗑️ | Retirado con el código antiguo; el contenedor MMPT v1 lo sustituye. |
 | Prueba de robustez (bytes alterados, sin pánico) |
+| Codificador GSBI más rápido (2026-12: 198 canciones tardaban un día en el teléfono) | ✅ | `crates/mmpt-core/src/gosbi/` | Bloques en paralelo (hasta 8 hilos, salida idéntica bit a bit), coste de Rice con sumas acumuladas (mismo resultado), ventana de Hann calculada una vez, residuos y particiones del plan reutilizados al escribir, y solo se miden de verdad los 3 órdenes que mejor estima Levinson (sigue sin pérdida; archivos 0,5–2 % mayores). Medido en 3,5 min de MP3: codificar 7,7 s → 1,0 s con 4 núcleos (3,2 s con uno). Pruebas: hilos, `append`, Rice y residuos frente a la forma directa. |
 | Robustez de GSBI (corrección de desbordamiento con datos corruptos) | ✅ | `crates/mmpt-core/src/gosbi/subframe.rs` | La prueba de bytes alterados del contenedor encontró un `panic` (suma sin envolver). Corregido con aritmética envolvente; con datos válidos no cambia nada. |
 | Lector **WAV** propio | ⬜ | — | Sencillo; primer candidato tras esta fase. |
 | ~~Modo con pérdida **Balanceado**~~ | 🗑️ | Retirado en la limpieza: prototipo sin medir. Recuperable en la rama `archivo-antes-limpieza`. |

@@ -52,6 +52,27 @@ impl BitWriter {
         self.out.len() as u64 * 8 + self.n as u64
     }
 
+    /// Añade al final los `bits` primeros bits de `bytes` (MSB primero), como si se hubieran escrito aquí.
+    pub fn append(&mut self, bytes: &[u8], bits: u64) {
+        debug_assert!(bits <= bytes.len() as u64 * 8);
+        let whole = (bits / 8) as usize;
+        if self.n == 0 {
+            self.out.extend_from_slice(&bytes[..whole]);
+        } else {
+            let mut chunks = bytes[..whole].chunks_exact(4);
+            for c in &mut chunks {
+                self.put(u32::from_be_bytes([c[0], c[1], c[2], c[3]]) as u64, 32);
+            }
+            for &b in chunks.remainder() {
+                self.put(b as u64, 8);
+            }
+        }
+        let rest = (bits % 8) as u32;
+        if rest > 0 {
+            self.put((bytes[whole] >> (8 - rest)) as u64, rest);
+        }
+    }
+
     pub fn finish(mut self) -> Vec<u8> {
         if self.n > 0 {
             self.out.push((self.acc << (8 - self.n)) as u8);
@@ -135,5 +156,26 @@ mod tests {
     fn truncated_input_is_an_error() {
         let mut r = BitReader::new(&[0xFF]);
         assert_eq!(r.get(9), Err(GsbError::Truncated));
+    }
+
+    #[test]
+    fn append_es_lo_mismo_que_escribir_aqui() {
+        // Trozos de largos raros, para que las uniones caigan a mitad de byte.
+        let pieces: Vec<Vec<(u64, u32)>> = (0..9u64)
+            .map(|p| (0..(p * 7 + 3)).map(|i| ((i * 2654435761 + p) & 0xFFFF_FFFF, ((i + p) % 33) as u32)).collect())
+            .collect();
+        let mut direct = BitWriter::new();
+        let mut joined = BitWriter::new();
+        for piece in &pieces {
+            let mut part = BitWriter::new();
+            for &(v, n) in piece {
+                direct.put(v, n);
+                part.put(v, n);
+            }
+            let bits = part.bit_len();
+            joined.append(&part.finish(), bits);
+            assert_eq!(joined.bit_len(), direct.bit_len());
+        }
+        assert_eq!(joined.finish(), direct.finish());
     }
 }

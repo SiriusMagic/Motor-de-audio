@@ -99,28 +99,57 @@ pub fn encode_indexed(pcm: &Pcm) -> Result<(Vec<u8>, BlockIndex), GsbError> {
     out.extend_from_slice(&pcm.sample_rate.to_le_bytes());
     out.extend_from_slice(&(frames as u64).to_le_bytes());
 
-    let bits = pcm.bits as u32;
-    let mut w = BitWriter::new();
-    let mut start = 0usize;
-    let mut index = Vec::with_capacity(frames / FRAME + 1);
-    while start < frames {
-        index.push((start as u64, w.bit_len()));
-        let len = FRAME.min(frames - start);
-        let block: Vec<Vec<i64>> = (0..ch)
-            .map(|c| (0..len).map(|i| pcm.samples[(start + i) * ch + c] as i64).collect())
+    // Cada bloque no depende de los demás: se codifican a la vez, uno por núcleo, y se unen en orden. El resultado
+    // es idéntico, bit a bit, al de codificarlos uno tras otro.
+    let starts: Vec<usize> = (0..frames).step_by(FRAME).collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, MAX_THREADS);
+    encode_blocks(pcm, out, &starts, frames, ch, threads)
+}
+
+/// Codifica los bloques que empiezan en `starts` con `threads` hilos y los une tras `out` (la cabecera).
+fn encode_blocks(pcm: &Pcm, mut out: Vec<u8>, starts: &[usize], frames: usize, ch: usize, threads: usize)
+    -> Result<(Vec<u8>, BlockIndex), GsbError> {
+    let threads = threads.clamp(1, starts.len().max(1));
+    let per_thread = starts.len().div_ceil(threads).max(1);
+    let encoded: Vec<(Vec<u8>, u64)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = starts
+            .chunks(per_thread)
+            .map(|group| scope.spawn(move || group.iter().map(|&start| encode_block(pcm, start, frames, ch)).collect::<Vec<_>>()))
             .collect();
-        if ch == 2 {
-            encode_stereo_block(&mut w, &block[0], &block[1], bits);
-        } else {
-            for chan in &block {
-                let plan = subframe::plan(chan, bits, ORDERS);
-                subframe::write(&mut w, chan, bits, &plan);
-            }
-        }
-        start += len;
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+
+    let mut w = BitWriter::new();
+    let mut index = Vec::with_capacity(starts.len());
+    for (&start, (bytes, bits)) in starts.iter().zip(&encoded) {
+        index.push((start as u64, w.bit_len()));
+        w.append(bytes, *bits);
     }
     out.extend_from_slice(&w.finish());
     Ok((out, index))
+}
+
+/// Hilos como mucho al codificar (los teléfonos tienen hasta 8 núcleos; más no ayuda y gasta memoria).
+const MAX_THREADS: usize = 8;
+
+/// Codifica el bloque que empieza en el fotograma `start`; devuelve sus bytes y cuántos bits son válidos.
+fn encode_block(pcm: &Pcm, start: usize, frames: usize, ch: usize) -> (Vec<u8>, u64) {
+    let bits = pcm.bits as u32;
+    let len = FRAME.min(frames - start);
+    let block: Vec<Vec<i64>> = (0..ch)
+        .map(|c| (0..len).map(|i| pcm.samples[(start + i) * ch + c] as i64).collect())
+        .collect();
+    let mut w = BitWriter::new();
+    if ch == 2 {
+        encode_stereo_block(&mut w, &block[0], &block[1], bits);
+    } else {
+        for chan in &block {
+            let plan = subframe::plan(chan, bits, ORDERS);
+            subframe::write(&mut w, chan, bits, &plan);
+        }
+    }
+    let used = w.bit_len();
+    (w.finish(), used)
 }
 
 /// Estéreo: elige entre L/R, L/S, S/R y M/S (la que menos bits cuesta) y codifica los dos canales.
@@ -133,9 +162,12 @@ fn encode_stereo_block(w: &mut BitWriter, left: &[i64], right: &[i64], bits: u32
         (2, &side, bits + 1, right, bits),
         (3, &mid, bits, &side, bits + 1),
     ];
+    // Cada canal (izquierda, derecha, lado, mitad) se prueba una sola vez, aunque salga en varias combinaciones.
+    let probe = |x: &[i64], bps: u32| subframe::plan(x, bps, STEREO_PROBE_ORDER).bits;
+    let (pl, pr, ps, pm) = (probe(left, bits), probe(right, bits), probe(&side, bits + 1), probe(&mid, bits));
+    let costs = [pl + pr, pl + ps, ps + pr, pm + ps];
     let mut best = (u64::MAX, 0usize);
-    for (i, &(_, a, abps, b, bbps)) in candidates.iter().enumerate() {
-        let cost = subframe::plan(a, abps, STEREO_PROBE_ORDER).bits + subframe::plan(b, bbps, STEREO_PROBE_ORDER).bits;
+    for (i, &cost) in costs.iter().enumerate() {
         if cost < best.0 {
             best = (cost, i);
         }
@@ -387,6 +419,23 @@ mod tests {
             let at = HEADER_LEN + (s >> 20) as usize % (copy.len() - HEADER_LEN);
             copy[at] ^= 1 << ((s >> 8) % 8);
             let _ = decode(&copy);
+        }
+    }
+
+    #[test]
+    fn el_resultado_no_depende_de_los_hilos() {
+        // Varios bloques, con uno final corto, en estéreo, mono y tres canales.
+        for pcm in [noise(5 * FRAME + 123, 2, 16, 3), sine(3 * FRAME + 7, 1, 24), noise(2 * FRAME + 1, 3, 16, 9)] {
+            let frames = pcm.samples.len() / pcm.channels as usize;
+            let starts: Vec<usize> = (0..frames).step_by(FRAME).collect();
+            let header = encode(&pcm).unwrap()[..HEADER_LEN].to_vec();
+            let one = encode_blocks(&pcm, header.clone(), &starts, frames, pcm.channels as usize, 1).unwrap();
+            for threads in [2, 3, 8, 64] {
+                let many = encode_blocks(&pcm, header.clone(), &starts, frames, pcm.channels as usize, threads).unwrap();
+                assert_eq!(one, many, "{threads} hilos");
+            }
+            assert_eq!(one, encode_indexed(&pcm).unwrap());
+            assert_eq!(decode(&one.0).unwrap(), pcm);
         }
     }
 }
