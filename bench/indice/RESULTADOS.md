@@ -24,9 +24,8 @@ Búsqueda exacta (µs, mediana). Resultados idénticos en número a FTS5 en las 
 | ventan | 586 | 12 | 58 |
 | mor brebe | 27 | 31 | 87 |
 
-Nota: la columna «propio» de la búsqueda exacta corresponde a `search_exacta`. Las consultas
-con erratas (`search`) dan los mismos tiempos en las consultas sin erratas posibles.
-Consultas con erratas, por ejemplo «cancion», encuentran 4 041 resultados en 666 µs.
+Nota: la columna «Propio» usa `search_exacta` (sin erratas), para comparar con FTS5 en igualdad de condiciones.
+La búsqueda con erratas (`search`) da, en mediana: cancion 666 µs (4 041 resultados), la luna 415 µs (342), bohemian ma 548 µs (0), ca 1 451 µs (32 227), ro mi 598 µs (876). FTS5 no busca erratas, así que no hay columna comparable.
 
 Conclusión: el criterio de la fase 3 no se cumple en arranque en frío. En búsqueda gana en
 consultas de muchos resultados y pierde en las de pocos.
