@@ -1,7 +1,8 @@
 //! Lectura y escritura de MMPT desde el convertidor.
 //!
 //! Lectura: acepta v1 y v2 (`mmpt_core::v2::open_any`).
-//! Escritura: siempre `.mmpt2` (perfil música), con estos bloques en este orden:
+//! Escritura: `.mmpt2` (perfil música) con estos bloques en este orden; `.mmpt5` (`crate::video`) lleva los mismos
+//! y además `VIDF`:
 //!
 //! - `HEAD` (crítico): ficha de 1024 bytes (título, artista, álbum, duración, Hz, canales, bits).
 //! - `TRAK` (crítico): una pista de audio GSBI.
@@ -83,65 +84,85 @@ pub fn pcm_from_mmpt(data: &[u8]) -> Result<Pcm, String> {
 
 /// Escribe un `.mmpt2` con el PCM dado, sin pérdida.
 pub fn write_mmpt2(pcm: &Pcm, ficha: &Ficha) -> Result<Vec<u8>, String> {
-    let (gsb, indice) = gosbi::encode_indexed(pcm).map_err(|e| format!("codificar GSBI: {e:?}"))?;
-    let ch = pcm.channels as u64;
-    let fotogramas = pcm.samples.len() as u64 / ch.max(1);
+    let partes = PartesAudio::de(pcm, ficha)?;
+    v2::write(PROFILE_MUSIC, 0, &partes.bloques()).map_err(|e| e.to_string())
+}
 
-    let mut modulos = MOD_LOUD | MOD_HASH | MOD_SEEK;
-    let meta = BloquesFicha::de(ficha)?;
-    modulos |= meta.modulos;
-    let origen = orig::encode(&ficha.origen);
-    if !ficha.origen.is_empty() {
-        modulos |= MOD_ORIG;
+/// Bloques de audio y ficha ya codificados (HEAD, TRAK, AUDF, LOUD, HASH, SEEK, TAGS, PICT, LYRC, ORIG): los mismos
+/// en `.mmpt2` y en `.mmpt5`.
+pub(crate) struct PartesAudio {
+    head: Vec<u8>,
+    trak: Vec<u8>,
+    gsb: Vec<u8>,
+    loud: Vec<u8>,
+    hash: Vec<u8>,
+    seek: Vec<u8>,
+    meta: BloquesFicha,
+    origen: Option<Vec<u8>>,
+}
+
+impl PartesAudio {
+    pub(crate) fn de(pcm: &Pcm, ficha: &Ficha) -> Result<Self, String> {
+        let (gsb, indice) = gosbi::encode_indexed(pcm).map_err(|e| format!("codificar GSBI: {e:?}"))?;
+        let ch = pcm.channels as u64;
+        let fotogramas = pcm.samples.len() as u64 / ch.max(1);
+
+        let mut modulos = MOD_LOUD | MOD_HASH | MOD_SEEK;
+        let meta = BloquesFicha::de(ficha)?;
+        modulos |= meta.modulos;
+        let origen = (!ficha.origen.is_empty()).then(|| orig::encode(&ficha.origen));
+        if origen.is_some() {
+            modulos |= MOD_ORIG;
+        }
+
+        let head = Head {
+            title: recorta(&ficha.titulo, 255),
+            artist: recorta(&ficha.artista, 255),
+            album: recorta(&ficha.album, 255),
+            duration_frames: fotogramas,
+            sample_rate: pcm.sample_rate,
+            channels: pcm.channels,
+            bits: pcm.bits,
+            year: ficha.anio,
+            genre_id: 0,
+            lang: *b"und",
+            modules: modulos,
+        }
+        .encode()
+        .map_err(|e| e.to_string())?;
+
+        let trak = Trak {
+            kind: KIND_AUDIO,
+            codec: trak_codec(),
+            channels: pcm.channels,
+            sample_rate: pcm.sample_rate,
+            bits: pcm.bits,
+            lang: *b"und",
+        }
+        .encode();
+
+        let seek = SeekTable { points: indice.iter().map(|&(muestra, bit)| (muestra, bit)).collect() }
+            .encode()
+            .map_err(|e| e.to_string())?;
+        Ok(PartesAudio { head, trak, gsb, loud: loud::measure(pcm).encode(), hash: hash::encode(pcm), seek, meta, origen })
     }
 
-    let head = Head {
-        title: recorta(&ficha.titulo, 255),
-        artist: recorta(&ficha.artista, 255),
-        album: recorta(&ficha.album, 255),
-        duration_frames: fotogramas,
-        sample_rate: pcm.sample_rate,
-        channels: pcm.channels,
-        bits: pcm.bits,
-        year: ficha.anio,
-        genre_id: 0,
-        lang: *b"und",
-        modules: modulos,
+    /// Bloques en el orden del archivo (HEAD primero).
+    pub(crate) fn bloques(&self) -> Vec<Block<'_>> {
+        let mut bloques = vec![
+            Block { ty: *b"HEAD", flags: BLOCK_CRITICAL, version: 1, payload: &self.head },
+            Block { ty: *b"TRAK", flags: BLOCK_CRITICAL, version: 1, payload: &self.trak },
+            Block { ty: *b"AUDF", flags: BLOCK_CRITICAL, version: 1, payload: &self.gsb },
+            Block { ty: *b"LOUD", flags: 0, version: 1, payload: &self.loud },
+            Block { ty: *b"HASH", flags: 0, version: 1, payload: &self.hash },
+            Block { ty: *b"SEEK", flags: 0, version: 1, payload: &self.seek },
+        ];
+        self.meta.anade(&mut bloques);
+        if let Some(o) = &self.origen {
+            bloques.push(Block { ty: *b"ORIG", flags: 0, version: 1, payload: o });
+        }
+        bloques
     }
-    .encode()
-    .map_err(|e| e.to_string())?;
-
-    let trak = Trak {
-        kind: KIND_AUDIO,
-        codec: trak_codec(),
-        channels: pcm.channels,
-        sample_rate: pcm.sample_rate,
-        bits: pcm.bits,
-        lang: *b"und",
-    }
-    .encode();
-
-    let loud_bytes = loud::measure(pcm).encode();
-    let hash_bytes = hash::encode(pcm);
-    let seek_bytes = SeekTable {
-        points: indice.iter().map(|&(muestra, bit)| (muestra, bit)).collect(),
-    }
-    .encode()
-    .map_err(|e| e.to_string())?;
-
-    let mut bloques = vec![
-        Block { ty: *b"HEAD", flags: BLOCK_CRITICAL, version: 1, payload: &head },
-        Block { ty: *b"TRAK", flags: BLOCK_CRITICAL, version: 1, payload: &trak },
-        Block { ty: *b"AUDF", flags: BLOCK_CRITICAL, version: 1, payload: &gsb },
-        Block { ty: *b"LOUD", flags: 0, version: 1, payload: &loud_bytes },
-        Block { ty: *b"HASH", flags: 0, version: 1, payload: &hash_bytes },
-        Block { ty: *b"SEEK", flags: 0, version: 1, payload: &seek_bytes },
-    ];
-    meta.anade(&mut bloques);
-    if !ficha.origen.is_empty() {
-        bloques.push(Block { ty: *b"ORIG", flags: 0, version: 1, payload: &origen });
-    }
-    v2::write(PROFILE_MUSIC, 0, &bloques).map_err(|e| e.to_string())
 }
 
 /// Bloques TAGS, PICT y LYRC ya codificados, y sus bits de módulo en HEAD.

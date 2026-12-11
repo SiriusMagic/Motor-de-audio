@@ -56,11 +56,13 @@ referencia exacta cuando existe.
 
 | Pieza | Estado | Notas |
 |---|---|---|
-| DCT 8x8 ortonormal | 🟡 | `crates/mmpt-core/src/video/dct.rs`. Portada del prototipo; ida y vuelta medida (error ≤ 2). Corregida la escala, que estaba mal (×0,0625). |
-| Huffman con tabla y flujo de bits | 🟡 | `crates/mmpt-core/src/video/huffman.rs`. Ida y vuelta medida. Corregido un choque de códigos de distinta longitud y un desbordamiento al decodificar 32 bits. Las tablas de `get_*_table_luma` son de demostración, no definitivas. |
-| Codificador/decodificador MMPT5 completo | ⬜ | El prototipo archivado no se porta: su decodificador «simplificado» y su `simd_dct` no son SIMD real (escalar con comentario de ejemplo). Se escribe de nuevo, medido de ida y vuelta. |
-| Ciclo I/P/B | ⬜ | Sin medir. El prototipo (`archivo-antes-limpieza`) no tiene prueba de ida y vuelta de vídeo completo. |
-| Vídeo: propio (MMPT5) o AV1 | ❓ | AV1 tiene un pool de patentes (VDP). Propio evita el pool pero exige patentes propias o tiempo de validación. |
+| Códec GSBV v1 (`crates/mmpt-core/src/video/gsbv.rs`) | ✅ | Propio, escrito desde cero. YUV 4:2:0 de 8 bits, macrobloques 16x16, cuadros I y P. Intra por macrobloque (DC, vertical, horizontal). P: vector a medio píxel en luma y cuarto en croma (bilineal), salto (vector predicho por mediana y sin residuo) o intra. DCT 8x8 con inversa entera exacta (`transformada.rs`), cuantización escalar con peso por frecuencia (`qp` 0–51, el paso se dobla cada 6). Entropía: codificador aritmético binario adaptativo propio (`rango.rs`), contextos nuevos en cada cuadro. Filtro de bloques en el bucle, solo en bordes con residuo, intra o vectores distintos (las zonas quietas no se emborronan). |
+| Medidas de GSBV | ✅ | El decodificador da exactamente la imagen que reconstruye el codificador (bit a bit). Escena sintética 64x48 a qp 24: 34–37 dB. `testsrc2` 320x240 H.264 → `.mmpt5` (qp 26): 37,5 dB de media, 37,2 el peor cuadro, 303 kbit/s (`convertidor/tests/video.rs`, ffmpeg solo como oráculo). Datos truncados y alterados sin pánico, también en modo depuración (desbordamientos comprobados). |
+| Pista `VIDF` (`video/vidf.rs`) | ✅ | Cabecera de 32 B («GSBV», tamaño, giro, cuadros por segundo), cuadros, índice al final (desplazamiento, largo, clave, instante en µs) y pie «GVIX». Se escribe por partes; el lector comprueba que cada cuadro cae en su sitio, en orden, y que el primero es clave. |
+| Escritor por partes del contenedor (`escritor.rs`) | ✅ | Mismo formato que `v2::write`, para archivos que no caben en memoria; CRC32 por partes (`v2::crc32_sigue`). |
+| Cuadros B, varios hilos, modo sin pérdida | ⬜ | v1 solo tiene I y P, un hilo. Sin control de tasa: `qp` fijo (26 al convertir). |
+| Vídeo: propio (GSBV) o AV1 | ✅ propio | Decidido por el dueño (dic 2026): `.mmpt5` usa códec propio, nunca vídeo ajeno sin recodificar. ⚠️ Escribirlo desde cero no garantiza estar libre de patentes (codificación aritmética adaptativa, compensación de movimiento y filtro de bloques son técnicas conocidas; varias patentes de la época de H.264 vencen entre 2025 y 2030). Revisión de patentes pendiente antes de publicar el formato. |
+| Piezas anteriores (DCT de demostración, Huffman) | — | Borradas: las sustituyen `transformada.rs` y `rango.rs`. Siguen en git. |
 
 ### 2.3 Contenedor (MMPT2)
 
@@ -204,7 +206,7 @@ Entrada del índice (24 bytes por pista):
 |---|---|---|
 | 1 | GSBI (audio sin pérdida) | ✅ decodifica |
 | 2 | MDCT propia (audio con pérdida) | ⬜ reservado |
-| 3 | MMPT5 (vídeo propio) | ⬜ reservado; piezas DCT y Huffman medidas, códec completo sin escribir |
+| 3 | MMPT5 (vídeo propio) | en v2 el vídeo va en `VIDF` con GSBV (§2.2); en v1 sigue reservado |
 | 4 a 127 | futuros códecs propios | reservado |
 | 128 a 255 | sin asignar | un lector antiguo los lista y no los decodifica |
 
@@ -274,8 +276,9 @@ Ver §5. El documento de origen indica que AAC, H.264, HEVC, Opus y AV1 tienen p
 conocidos, y que escribir el códec en Rust no evita esas patentes. Por eso:
 
 - Importar esos formatos con pérdida (fases 4 y 5) queda sujeto a la revisión de patentes de §2.5 y §5.
-- ❓ Usar el decodificador del propio teléfono (`AMediaCodec`, API C del NDK) para AAC, H.264 y HEVC: decisión
-  tuya, porque cambia la dependencia de plataforma.
+- ✅ Decodificador del propio teléfono (`AMediaCodec`, API C del NDK) para H.264 y HEVC: **solo en el convertidor de
+  Stone**, para leer el vídeo ajeno una vez y recodificarlo a GSBV. Nunca para reproducir: Stone reproduce solo
+  `.mmpt2` y `.mmpt5` con su propio motor. El sonido de esos vídeos lo lee Symphonia (como el resto del convertidor).
 - ❓ El documento de origen dice que FLAC no tiene pool de patentes conocido; §5 aún lo lista como si lo
   tuviera. Corregir §5 cuando lo decidas.
 
@@ -308,8 +311,11 @@ ajenos (`wav.rs`, `flac.rs`) se mueve a `convertidor/` en la fase 2.
      (misma familia MPL-2.0, sin modificar). Pruebas: `convertidor/tests/etiquetas.rs` (ffmpeg como oráculo).
 4. ◐ Fase 3: índice de biblioteca en `crates/mmpt-core/src/indice/`, medido contra FTS5 (`bench/indice/`, resultados en `bench/indice/RESULTADOS.md`). Formato GIDX v2: directorio de 167 bytes al inicio; cada sección verificada con CRC la primera vez que se usa; POST y SONG por bloques de 16 KB. Apertura desde disco: 0,0010 ms frente a 0,0308 ms de FTS5 (**cumple** ≤ 0,10 ms). Primera consulta exacta: 0,072 ms frente a 0,265 ms (**cumple**). Primera consulta con erratas: 0,47 ms (ids en orden de título; sin ORDT). Búsqueda en caliente: gana en consultas de muchos resultados, pierde en las de pocos. SONG también por bloques: abrir y leer la primera canción cuesta 0,026 ms. Los ids van en orden de título (sin sección de título).
 5. ◐ Fase 4: perfiles de reproducción en `crates/mmpt-core/src/perfil.rs` (Ahorro, Balanceado, Cine, Dormilón, Deportes; funciones puras con pruebas, valores en la tabla de ese módulo y **pendientes de confirmar por el dueño**). Hecho: lectores MP3 y Vorbis (Ogg) en `convertidor/` vía Symphonia (MPL-2.0, sin modificar), comparados con ffmpeg (energía dentro del 2 %, cruces por cero dentro de ±4), y pruebas de truncado y bytes alterados sin pánico. No hecho: **Opus** (no hay decodificador con licencia aceptada; decidir: crate permisivo o implementación propia desde la especificación). No hecho: remuestreo para Ahorro (hoy Ahorro solo baja a mono), y la medida de batería, que no se puede tomar en este contenedor. Las pistas no se reproducen aquí: el plan se aplica en la app.
-6. ⬜ Fase 5: vídeo `.mmpt5` en el motor (ciclo I/P/B medido, modo sin pérdida para grabaciones propias).
-   Lectores de MP4 y MKV en `convertidor/`. Listo cuando la ida y vuelta de vídeo completo está medida.
+6. ◐ Fase 5: vídeo `.mmpt5` en el motor. Hecho: códec GSBV v1 (I/P) medido de ida y vuelta (§2.2), pista `VIDF`,
+   escritor por partes, y en `convertidor/`: lector MP4/MOV/3GP propio (`importa/mp4.rs`, venido de Stone, con
+   pruebas de truncado y bytes alterados) y `video.rs` (gira, reduce a 1280 px de lado mayor, codifica y escribe el
+   `.mmpt5` con los mismos bloques de audio que un `.mmpt2`; vídeo sin sonido → pista de silencio de 8 kHz).
+   Quien llama decodifica el vídeo ajeno (Stone: `AMediaCodec`, §8.3). No hecho: cuadros B, modo sin pérdida, MKV.
 7. ⬜ Fase 6: compartir y migrar. Exportación desde `convertidor/` (MP3 hecho; MP4 pendiente; FLAC si se
    pide). Stone, Stone Video, Grabadora y Archivos pasan al motor nuevo y se retira MPT4. Esta fase toca
    otros repositorios.

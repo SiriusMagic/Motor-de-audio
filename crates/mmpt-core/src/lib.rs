@@ -6,12 +6,14 @@
 //! - [`container`]: contenedor MMPT v1 (pistas de audio y vídeo, índice al final).
 //! - [`gosbi`]: códec de audio sin pérdida propio.
 //! - [`dsp`]: transformadas (MDCT) para el códec con pérdida.
-//! - [`video`]: bloques de vídeo (DCT 8x8, Huffman); en construcción.
+//! - [`video`]: códec de vídeo propio GSBV y su pista `VIDF` (`.mmpt5`).
+//! - [`escritor`]: escritor del contenedor v2 por partes (archivos grandes).
 
 pub mod container;
 pub mod meta;
 pub mod perfil;
 pub mod v2;
+pub mod escritor;
 pub mod dsp;
 pub mod gosbi;
 pub mod indice;

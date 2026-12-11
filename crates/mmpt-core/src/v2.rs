@@ -342,7 +342,7 @@ pub fn append(data: &[u8], block: &Block<'_>) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn check_type(ty: [u8; 4]) -> Result<()> {
+pub(crate) fn check_type(ty: [u8; 4]) -> Result<()> {
     if ty.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
         Ok(())
     } else {
@@ -388,7 +388,7 @@ fn write_table(out: &mut [u8], table_off: usize, blocks: &[Block<'_>], offsets: 
     }
 }
 
-fn write_header(out: &mut [u8], profile: u8, flags: u16, count: usize, table_off: usize, head_off: u64) {
+pub(crate) fn write_header(out: &mut [u8], profile: u8, flags: u16, count: usize, table_off: usize, head_off: u64) {
     out[..4].copy_from_slice(MAGIC);
     out[4] = VERSION;
     out[5] = profile;
@@ -517,8 +517,14 @@ const CRC_TABLAS: [[u32; 256]; 16] = {
 /// CRC32 IEEE (reflejado, polinomio 0xEDB88320), «slicing-by-16». Mismo resultado que la versión
 /// de un byte por vuelta (`crc32_lento`).
 pub fn crc32(data: &[u8]) -> u32 {
+    !crc32_sigue(0xFFFF_FFFF, data)
+}
+
+/// CRC32 por partes: empieza con `0xFFFF_FFFF`, pasa cada trozo y al final niega (`!estado`).
+/// `!crc32_sigue(crc32_sigue(0xFFFF_FFFF, a), b) == crc32(a ++ b)`.
+pub fn crc32_sigue(estado: u32, data: &[u8]) -> u32 {
     let t = &CRC_TABLAS;
-    let mut crc = 0xFFFF_FFFFu32;
+    let mut crc = estado;
     let mut bloques = data.chunks_exact(16);
     for b in &mut bloques {
         let uno = crc ^ u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
@@ -545,7 +551,7 @@ pub fn crc32(data: &[u8]) -> u32 {
     for &byte in bloques.remainder() {
         crc = t[0][((crc ^ byte as u32) & 0xFF) as usize] ^ (crc >> 8);
     }
-    !crc
+    crc
 }
 
 /// Referencia lenta (un byte por vuelta). Solo para comprobar `crc32` en las pruebas.

@@ -30,7 +30,15 @@ pub fn decodifica(path: &Path) -> Result<Pcm, String> {
 
 /// Igual que [`decodifica`], desde bytes en memoria (sirve también para descriptores de Android).
 pub fn decodifica_bytes(data: Vec<u8>, extension: &str) -> Result<Pcm, String> {
-    let mss = MediaSourceStream::new(Box::new(Cursor::new(data)), Default::default());
+    decodifica_fuente(MediaSourceStream::new(Box::new(Cursor::new(data)), Default::default()), extension)
+}
+
+/// Igual que [`decodifica_bytes`], leyendo del archivo por partes (para el sonido de vídeos grandes).
+pub fn decodifica_archivo(archivo: std::fs::File, extension: &str) -> Result<Pcm, String> {
+    decodifica_fuente(MediaSourceStream::new(Box::new(archivo), Default::default()), extension)
+}
+
+fn decodifica_fuente(mss: MediaSourceStream<'static>, extension: &str) -> Result<Pcm, String> {
 
     let mut hint = Hint::new();
     if !extension.is_empty() {

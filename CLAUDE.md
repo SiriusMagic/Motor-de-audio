@@ -4,11 +4,13 @@ Estado, decisiones y plan: **`FUTURO.md`** (léelo antes de tocar nada).
 
 ## Qué hay en el repositorio
 
-Solo `crates/mmpt-core`, núcleo propio sin dependencias:
+`crates/mmpt-core`, núcleo propio sin dependencias:
 
 - `container.rs`: contenedor MMPT v1 (pistas de audio y vídeo, índice al final). Especificación en `FUTURO.md` §7.
 - `gosbi/`: códec de audio sin pérdida propio.
 - `dsp/mdct.rs`: MDCT propia, base del códec con pérdida.
+- `v2.rs` y `escritor.rs`: contenedor MMPT v2 (`.mmpt2` y `.mmpt5`), en memoria o por partes.
+- `video/`: códec de vídeo propio GSBV (cuadros I/P) y su pista `VIDF`. Ver `FUTURO.md` §2.2.
 
 Formatos ajenos (WAV, FLAC, MP3, AAC, MP4, MKV, Opus, Vorbis...) **no** viven en `mmpt-core`. Están en
 `convertidor/`, que es el único que los lee, escribe o combina. El motor y la app solo usan `.mmpt2` y

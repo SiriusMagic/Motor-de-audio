@@ -1,4 +1,5 @@
-//! convertidor: traduce formatos ajenos (WAV, FLAC, AAC/M4A/MP4, MP3, Vorbis) a `.mmpt2`.
+//! convertidor: traduce formatos ajenos (WAV, FLAC, AAC/M4A/MP4, MP3, Vorbis) a `.mmpt2`, y vídeo MP4 a `.mmpt5`
+//! (códec propio GSBV; ver [`video`]).
 //!
 //! Único lugar donde viven formatos ajenos. El motor y la app solo leen y escriben `.mmpt2` y `.mmpt5`.
 //! Es una biblioteca (la usa Stone para convertir en Ajustes) y un binario de línea de comandos
@@ -8,6 +9,7 @@ pub mod con_perdida;
 pub mod etiquetas;
 pub mod importa;
 pub mod mmpt;
+pub mod video;
 
 use importa::{flac, wav};
 pub use mmpt::reescribe_ficha;
