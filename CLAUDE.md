@@ -46,11 +46,11 @@ está en el workspace; ejecutar desde `convertidor/`).
 
 ## Relación con Stone
 
-Stone fija `motor-audio` en el commit `e48a50a` de este repositorio. Ese commit ya no está en ninguna
-rama de GitHub; Stone compila desde la caché local de cargo. Hasta que Stone use `mmpt-core`:
+Desde Stone 1.8.18, Stone depende de `mmpt-core` y `convertidor` de este repositorio por commit fijo (ver
+`android-native/motor/Cargo.toml` en Stone). Ya no usa `motor-audio` (`e48a50a`) ni `.mpt4`.
 
-- No borrar ni reescribir ramas de este repositorio sin revisar esa dependencia.
-- Antes de limpiar una máquina nueva hay que vendorizar esa fuente o migrar Stone.
+- No borrar ni reescribir el commit que Stone fija; para subirlo, Stone cambia su `rev` y pasa sus pruebas.
+- Un cambio de formato en `.mmpt2`/`.mmpt5` debe seguir leyendo los archivos que ya tiene la gente.
 
 ## Licencia
 
