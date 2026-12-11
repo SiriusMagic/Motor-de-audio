@@ -121,10 +121,11 @@ referencia exacta cuando existe.
 
 ## 4. Reglas del proyecto
 
-- **Sin código copiado de terceros.** Se puede leer la especificación pública
-  y se puede leer código ajeno para entender la arquitectura, pero la
-  implementación se escribe desde la especificación. Si algo se toma de otro
-  proyecto como idea, se anota aquí.
+- **Código de terceros: copiar solo lo que la licencia permita.** Se copia o porta código de otro
+  proyecto solo con licencia permisiva (MIT, Apache-2.0, BSD, ISC, Zlib, Unlicense), conservando su aviso
+  de copyright en `THIRD_PARTY/` y anotando el origen en §8.4. Código GPL, LGPL, MPL o sin licencia clara
+  no se copia ni se traduce: de ahí solo se toma la idea, y el código se escribe desde cero. Lo que se
+  porta se revisa y se mejora.
 - **Sin dependencias nuevas en el núcleo** sin justificarlas en este documento.
 - **Cada decodificador de datos externos** debe tener: pruebas contra una
   referencia exacta cuando exista, prueba de datos truncados y prueba de bytes

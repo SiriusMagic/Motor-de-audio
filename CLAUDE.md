@@ -18,9 +18,7 @@ El código anterior (prototipos de códec, app Android previa, scripts de APK) e
 
 1. **Sin dependencias en `mmpt-core`.** Una dependencia nueva exige justificarla en `FUTURO.md` y
    decidir su licencia antes de añadirla.
-2. **Sin código copiado de terceros.** Se puede leer una especificación pública; para entender la
-   arquitectura de otro proyecto también se puede leer su código, pero la implementación se escribe
-   desde la especificación y la fuente se anota en `FUTURO.md`.
+2. **Código de terceros: copiar solo lo que la licencia permita.** Se copia o porta código de otro proyecto solo si su licencia es permisiva (MIT, Apache-2.0, BSD, ISC, Zlib, Unlicense). Se conserva su aviso de copyright y la licencia en `THIRD_PARTY/`, y se anota el origen en `FUTURO.md` §8.4. Código GPL, LGPL, MPL o sin licencia clara no se copia ni se traduce. De esos proyectos solo se toma la idea o la arquitectura, y el código se escribe desde cero. Lo que se porta se revisa y se mejora antes de entrar.
 3. **No se construye sobre bloques que fallan o no están medidos.** Un bloque nuevo se apoya solo en
    código con pruebas que pasan. Si una prueba falla, se corrige antes de seguir.
 4. **Todo lector de datos externos** lleva: prueba contra referencia exacta cuando exista, prueba de
