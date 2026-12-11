@@ -3,7 +3,7 @@ name = "motor-audio"
 version = "0.1.0"
 edition = "2021"
 authors = ["SiriusMagic"]
-license = "MIT"
+license = "Apache-2.0"
 
 [dependencies]
 # Core audio processing
