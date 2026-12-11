@@ -1,16 +1,38 @@
 //! Lectura y escritura de MMPT desde el convertidor.
 //!
 //! Lectura: acepta v1 y v2 (`mmpt_core::v2::open_any`).
-//! Escritura: siempre `.mmpt2` (perfil música), con estos bloques:
+//! Escritura: siempre `.mmpt2` (perfil música), con estos bloques en este orden:
 //!
-//! - `HEAD` (crítico): ficha en texto `titulo=...`, dentro de 4 KB.
-//! - `TRAK` (crítico): `tipo=1 (audio)` · `códec=1 (GSBI)` · canales u8 · Hz u32 LE · bits u8.
-//! - `AUDF` (crítico): flujo GSBI sin pérdida del PCM.
-//! - `ORIG` (no crítico): de dónde vino la fuente, por ejemplo «AAC (M4A), con pérdida».
+//! - `HEAD` (crítico): ficha de 1024 bytes (título, artista, álbum, duración, Hz, canales, bits).
+//! - `TRAK` (crítico): una pista de audio GSBI.
+//! - `AUDF` (crítico): PCM sin pérdida en GSBI.
+//! - `LOUD` (no crítico): sonoridad medida (BS.1770) y ganancia de pista.
+//! - `HASH` (no crítico): MD5 del PCM.
+//! - `SEEK` (no crítico): puntos de salto por bloque GSBI.
+//! - `TAGS` (no crítico): etiquetas de la fuente, si las tiene.
+//! - `ORIG` (no crítico): de dónde vino la fuente.
 
-use mmpt_core::container::{self, KIND_AUDIO};
+use mmpt_core::container::KIND_AUDIO;
 use mmpt_core::gosbi::{self, Pcm};
+use mmpt_core::meta::{hash, head::Head, loud, orig, seek::SeekTable, tags::Tags, trak::Trak};
 use mmpt_core::v2::{self, AnyContainer, Block, BLOCK_CRITICAL, PROFILE_MUSIC};
+
+/// Bits de la máscara de módulos de HEAD.
+const MOD_TAGS: u32 = 1 << 0;
+const MOD_LOUD: u32 = 1 << 1;
+const MOD_HASH: u32 = 1 << 2;
+const MOD_SEEK: u32 = 1 << 3;
+const MOD_ORIG: u32 = 1 << 4;
+
+/// Datos de la fuente que van a HEAD, TAGS y ORIG.
+#[derive(Debug, Default)]
+pub struct Ficha {
+    pub titulo: String,
+    pub artista: String,
+    pub album: String,
+    pub etiquetas: Vec<(String, String)>,
+    pub origen: String,
+}
 
 /// Extrae el PCM de la primera pista de audio, sea v1 o v2.
 pub fn pcm_from_mmpt(data: &[u8]) -> Result<Pcm, String> {
@@ -34,24 +56,87 @@ pub fn pcm_from_mmpt(data: &[u8]) -> Result<Pcm, String> {
 }
 
 /// Escribe un `.mmpt2` con el PCM dado, sin pérdida.
-pub fn write_mmpt2(pcm: &Pcm, title: &str, origin: &str) -> Result<Vec<u8>, String> {
-    let gsb = gosbi::encode(pcm).map_err(|e| format!("codificar GSBI: {e:?}"))?;
+pub fn write_mmpt2(pcm: &Pcm, ficha: &Ficha) -> Result<Vec<u8>, String> {
+    let (gsb, indice) = gosbi::encode_indexed(pcm).map_err(|e| format!("codificar GSBI: {e:?}"))?;
+    let ch = pcm.channels as u64;
+    let fotogramas = pcm.samples.len() as u64 / ch.max(1);
 
-    let mut head = format!("titulo={title}").into_bytes();
-    head.truncate(1000);
-    let mut trak = Vec::with_capacity(9);
-    trak.push(KIND_AUDIO);
-    trak.push(container::CODEC_GSBI);
-    trak.push(pcm.channels);
-    trak.extend_from_slice(&pcm.sample_rate.to_le_bytes());
-    trak.push(pcm.bits);
-    let orig = origin.as_bytes().to_vec();
+    let mut modulos = MOD_LOUD | MOD_HASH | MOD_SEEK;
+    let etiquetas = Tags { entries: ficha.etiquetas.clone() };
+    let tags_bytes = if etiquetas.entries.is_empty() {
+        None
+    } else {
+        modulos |= MOD_TAGS;
+        Some(etiquetas.encode().map_err(|e| e.to_string())?)
+    };
+    let origen = orig::encode(&ficha.origen);
+    if !ficha.origen.is_empty() {
+        modulos |= MOD_ORIG;
+    }
 
-    let blocks = [
+    let head = Head {
+        title: recorta(&ficha.titulo, 255),
+        artist: recorta(&ficha.artista, 255),
+        album: recorta(&ficha.album, 255),
+        duration_frames: fotogramas,
+        sample_rate: pcm.sample_rate,
+        channels: pcm.channels,
+        bits: pcm.bits,
+        year: 0,
+        genre_id: 0,
+        lang: *b"und",
+        modules: modulos,
+    }
+    .encode()
+    .map_err(|e| e.to_string())?;
+
+    let trak = Trak {
+        kind: KIND_AUDIO,
+        codec: trak_codec(),
+        channels: pcm.channels,
+        sample_rate: pcm.sample_rate,
+        bits: pcm.bits,
+        lang: *b"und",
+    }
+    .encode();
+
+    let loud_bytes = loud::measure(pcm).encode();
+    let hash_bytes = hash::encode(pcm);
+    let seek_bytes = SeekTable {
+        points: indice.iter().map(|&(muestra, bit)| (muestra, bit)).collect(),
+    }
+    .encode()
+    .map_err(|e| e.to_string())?;
+
+    let mut bloques = vec![
         Block { ty: *b"HEAD", flags: BLOCK_CRITICAL, version: 1, payload: &head },
         Block { ty: *b"TRAK", flags: BLOCK_CRITICAL, version: 1, payload: &trak },
         Block { ty: *b"AUDF", flags: BLOCK_CRITICAL, version: 1, payload: &gsb },
-        Block { ty: *b"ORIG", flags: 0, version: 1, payload: &orig },
+        Block { ty: *b"LOUD", flags: 0, version: 1, payload: &loud_bytes },
+        Block { ty: *b"HASH", flags: 0, version: 1, payload: &hash_bytes },
+        Block { ty: *b"SEEK", flags: 0, version: 1, payload: &seek_bytes },
     ];
-    v2::write(PROFILE_MUSIC, 0, &blocks).map_err(|e| e.to_string())
+    if let Some(t) = &tags_bytes {
+        bloques.push(Block { ty: *b"TAGS", flags: 0, version: 1, payload: t });
+    }
+    if !ficha.origen.is_empty() {
+        bloques.push(Block { ty: *b"ORIG", flags: 0, version: 1, payload: &origen });
+    }
+    v2::write(PROFILE_MUSIC, 0, &bloques).map_err(|e| e.to_string())
+}
+
+fn trak_codec() -> u8 {
+    mmpt_core::meta::trak::CODEC_GSBI
+}
+
+/// Recorta un texto a `max` bytes sin partir ningún carácter.
+fn recorta(s: &str, max: usize) -> String {
+    if s.len() <= max {
+        return s.to_owned();
+    }
+    let mut fin = max;
+    while !s.is_char_boundary(fin) {
+        fin -= 1;
+    }
+    s[..fin].to_owned()
 }

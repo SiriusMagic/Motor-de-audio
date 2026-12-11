@@ -6,7 +6,7 @@
 //! (izq/lado, lado/der, medio/lado). Verifica CRC-8 de cabecera y CRC-16 de
 //! cada frame. Nunca hace `panic` con datos malformados: devuelve `FlacError`.
 
-use crate::gosbi::Pcm;
+use mmpt_core::gosbi::Pcm;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlacError {
@@ -83,8 +83,8 @@ pub fn decode(data: &[u8]) -> Result<Pcm> {
         let bs = samples[0].len();
         out.reserve(bs * ch);
         for i in 0..bs {
-            for c in 0..ch {
-                out.push(samples[c][i] as i32);
+            for canal in samples.iter().take(ch) {
+                out.push(canal[i] as i32);
             }
         }
         pos = next;
@@ -380,7 +380,7 @@ fn decode_residual(br: &mut BitReader, bs: usize, order: usize) -> Result<Vec<i6
     };
     let part_order = br.bits(4)?;
     let n_parts = 1usize << part_order;
-    if bs % n_parts != 0 {
+    if !bs.is_multiple_of(n_parts) {
         return Err(FlacError::Corrupt("bloque no divisible entre particiones"));
     }
     let part_len = bs / n_parts;
@@ -543,6 +543,57 @@ fn crc16(data: &[u8]) -> u16 {
         }
     }
     crc
+}
+
+/// Comentarios Vorbis del bloque de metadatos tipo 4 (`VORBIS_COMMENT`), como pares clave-valor.
+///
+/// Solo lee; si el bloque está dañado, devuelve lo que se pudo leer hasta ese punto.
+pub fn read_comments(data: &[u8]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if data.len() < 4 || &data[..4] != b"fLaC" {
+        return out;
+    }
+    let mut pos = 4usize;
+    while let Some(&head) = data.get(pos) {
+        let last = head & 0x80 != 0;
+        let kind = head & 0x7F;
+        let Ok(len) = be_u24(data, pos + 1) else { break };
+        let len = len as usize;
+        pos += 4;
+        let Some(body) = data.get(pos..pos.saturating_add(len)) else { break };
+        if kind == 4 {
+            parse_vorbis_comments(body, &mut out);
+        }
+        pos += len;
+        if last {
+            break;
+        }
+    }
+    out
+}
+
+fn le_u32(d: &[u8], at: usize) -> Option<usize> {
+    let b = d.get(at..at.checked_add(4)?)?;
+    Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+}
+
+fn parse_vorbis_comments(body: &[u8], out: &mut Vec<(String, String)>) {
+    let Some(vendor_len) = le_u32(body, 0) else { return };
+    let Some(mut pos) = 4usize.checked_add(vendor_len) else { return };
+    let Some(n) = le_u32(body, pos) else { return };
+    pos += 4;
+    for _ in 0..n {
+        let Some(len) = le_u32(body, pos) else { return };
+        pos += 4;
+        let Some(raw) = body.get(pos..pos.saturating_add(len)) else { return };
+        pos += len;
+        let Ok(texto) = std::str::from_utf8(raw) else { continue };
+        if let Some((k, v)) = texto.split_once('=') {
+            if !k.is_empty() {
+                out.push((k.to_ascii_uppercase(), v.to_owned()));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

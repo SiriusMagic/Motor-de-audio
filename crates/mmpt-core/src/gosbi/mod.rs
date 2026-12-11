@@ -57,8 +57,20 @@ pub fn is_gosbi(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER_LEN && &bytes[..4] == MAGIC
 }
 
+/// Posiciones de inicio de cada bloque: (muestra de inicio, bit de inicio).
+pub type BlockIndex = Vec<(u64, u64)>;
+
 /// Codifica sin pérdida.
 pub fn encode(pcm: &Pcm) -> Result<Vec<u8>, GsbError> {
+    encode_indexed(pcm).map(|(bytes, _)| bytes)
+}
+
+/// Codifica sin pérdida y devuelve, además, la posición de inicio de cada bloque de
+/// [`FRAME`] muestras: `(muestra de inicio, desplazamiento en bits desde el primer byte de datos)`.
+///
+/// Cada bloque se decodifica sin historial de los anteriores, así que se puede empezar en
+/// cualquiera de ellos (para saltar en el tiempo).
+pub fn encode_indexed(pcm: &Pcm) -> Result<(Vec<u8>, BlockIndex), GsbError> {
     if pcm.channels == 0 || pcm.channels > MAX_CHANNELS {
         return Err(GsbError::Unsupported("número de canales"));
     }
@@ -69,7 +81,7 @@ pub fn encode(pcm: &Pcm) -> Result<Vec<u8>, GsbError> {
         return Err(GsbError::Unsupported("tasa de muestreo cero"));
     }
     let ch = pcm.channels as usize;
-    if pcm.samples.len() % ch != 0 {
+    if !pcm.samples.len().is_multiple_of(ch) {
         return Err(GsbError::Unsupported("muestras sobrantes"));
     }
     let limit = 1i64 << (pcm.bits - 1);
@@ -90,7 +102,9 @@ pub fn encode(pcm: &Pcm) -> Result<Vec<u8>, GsbError> {
     let bits = pcm.bits as u32;
     let mut w = BitWriter::new();
     let mut start = 0usize;
+    let mut index = Vec::with_capacity(frames / FRAME + 1);
     while start < frames {
+        index.push((start as u64, w.bit_len()));
         let len = FRAME.min(frames - start);
         let block: Vec<Vec<i64>> = (0..ch)
             .map(|c| (0..len).map(|i| pcm.samples[(start + i) * ch + c] as i64).collect())
@@ -106,7 +120,7 @@ pub fn encode(pcm: &Pcm) -> Result<Vec<u8>, GsbError> {
         start += len;
     }
     out.extend_from_slice(&w.finish());
-    Ok(out)
+    Ok((out, index))
 }
 
 /// Estéreo: elige entre L/R, L/S, S/R y M/S (la que menos bits cuesta) y codifica los dos canales.

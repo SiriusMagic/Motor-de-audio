@@ -8,8 +8,11 @@ Solo `crates/mmpt-core`, núcleo propio sin dependencias:
 
 - `container.rs`: contenedor MMPT v1 (pistas de audio y vídeo, índice al final). Especificación en `FUTURO.md` §7.
 - `gosbi/`: códec de audio sin pérdida propio.
-- `flac.rs`: lector FLAC propio, probado contra ffmpeg.
 - `dsp/mdct.rs`: MDCT propia, base del códec con pérdida.
+
+Formatos ajenos (WAV, FLAC, MP3, AAC, MP4, MKV, Opus, Vorbis...) **no** viven en `mmpt-core`. Están en
+`convertidor/`, que es el único que los lee, escribe o combina. El motor y la app solo usan `.mmpt2` y
+`.mmpt5`. Ver `FUTURO.md` §8.2 y `reglas.md` de Arka.
 
 El código anterior (prototipos de códec, app Android previa, scripts de APK) está en la rama
 `archivo-antes-limpieza`. No se reintroduce sin revisarlo primero.
@@ -35,8 +38,9 @@ El código anterior (prototipos de códec, app Android previa, scripts de APK) e
 cargo test -p mmpt-core          # debe pasar todo; no desactivar pruebas
 ```
 
-Fixtures FLAC en `crates/mmpt-core/tests/fixtures/flac`. Se generaron con ffmpeg y se comprueban con
-`ffprobe` (profundidad real, no la solicitada).
+Fixtures FLAC y WAV en `convertidor/tests/fixtures/` (se generaron con ffmpeg y se comprueban con
+`ffprobe`). Las pruebas de importación viven en `convertidor/`: `cargo test -p convertidor` (el crate no
+está en el workspace; ejecutar desde `convertidor/`).
 
 ## Relación con Stone
 

@@ -47,6 +47,11 @@ impl BitWriter {
     }
 
     /// Rellena con ceros hasta el byte siguiente y devuelve los bytes.
+    /// Bits escritos hasta ahora (incluye los pendientes en el acumulador).
+    pub fn bit_len(&self) -> u64 {
+        self.out.len() as u64 * 8 + self.n as u64
+    }
+
     pub fn finish(mut self) -> Vec<u8> {
         if self.n > 0 {
             self.out.push((self.acc << (8 - self.n)) as u8);

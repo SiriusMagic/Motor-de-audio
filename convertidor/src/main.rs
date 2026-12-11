@@ -4,16 +4,20 @@
 //! leen y escriben `.mmpt2` y `.mmpt5`.
 //!
 //! Uso:
-//!   convertidor aac <entrada.m4a|mp4> <salida.mmpt2>   importa AAC a MMPT (sin pérdida desde el PCM)
-//!   convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps] exporta para compartir
+//!   convertidor wav  <entrada.wav>  <salida.mmpt2>   importa WAV (sin pérdida)
+//!   convertidor flac <entrada.flac> <salida.mmpt2>   importa FLAC (sin pérdida, con sus etiquetas)
+//!   convertidor aac  <entrada.m4a>  <salida.mmpt2>   importa AAC (M4A/MP4), con pérdida en la fuente
+//!   convertidor mp3  <entrada.mmpt> <salida.mp3> [kbps]  exporta para compartir
 
 mod aac;
+mod importa;
 mod lame;
 mod mmpt;
 
 use std::{env, fs, path::Path, process};
 
-use mmpt::{pcm_from_mmpt, write_mmpt2};
+use importa::{flac, wav};
+use mmpt::{pcm_from_mmpt, write_mmpt2, Ficha};
 
 fn main() {
     if let Err(e) = run() {
@@ -24,8 +28,10 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    let uso = "uso: convertidor aac <entrada> <salida.mmpt2> | convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps]";
+    let uso = "uso: convertidor wav|flac|aac <entrada> <salida.mmpt2> | convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps]";
     match args.get(1).map(String::as_str) {
+        Some("wav") if args.len() == 4 => importa_wav(Path::new(&args[2]), Path::new(&args[3])),
+        Some("flac") if args.len() == 4 => importa_flac(Path::new(&args[2]), Path::new(&args[3])),
         Some("aac") if args.len() == 4 => importa_aac(Path::new(&args[2]), Path::new(&args[3])),
         Some("mp3") if args.len() == 4 || args.len() == 5 => {
             let kbps: i32 = match args.get(4) {
@@ -38,11 +44,48 @@ fn run() -> Result<(), String> {
     }
 }
 
+fn titulo_de(entrada: &Path) -> String {
+    entrada.file_stem().and_then(|s| s.to_str()).unwrap_or("sin título").to_owned()
+}
+
+fn guarda(salida: &Path, bytes: Vec<u8>) -> Result<(), String> {
+    fs::write(salida, bytes).map_err(|e| format!("escribir salida: {e}"))
+}
+
+fn importa_wav(entrada: &Path, salida: &Path) -> Result<(), String> {
+    let data = fs::read(entrada).map_err(|e| format!("leer entrada: {e}"))?;
+    let pcm = wav::decode(&data).map_err(|e| format!("WAV: {e}"))?;
+    let ficha = Ficha {
+        titulo: titulo_de(entrada),
+        origen: "WAV (PCM), sin pérdida".into(),
+        ..Ficha::default()
+    };
+    guarda(salida, write_mmpt2(&pcm, &ficha)?)
+}
+
+fn importa_flac(entrada: &Path, salida: &Path) -> Result<(), String> {
+    let data = fs::read(entrada).map_err(|e| format!("leer entrada: {e}"))?;
+    let pcm = flac::decode(&data).map_err(|e| format!("FLAC: {e}"))?;
+    let etiquetas = flac::read_comments(&data);
+    let buscar = |clave: &str| etiquetas.iter().find(|(k, _)| k == clave).map(|(_, v)| v.clone());
+    let ficha = Ficha {
+        titulo: buscar("TITLE").unwrap_or_else(|| titulo_de(entrada)),
+        artista: buscar("ARTIST").unwrap_or_default(),
+        album: buscar("ALBUM").unwrap_or_default(),
+        etiquetas,
+        origen: "FLAC, sin pérdida".into(),
+    };
+    guarda(salida, write_mmpt2(&pcm, &ficha)?)
+}
+
 fn importa_aac(entrada: &Path, salida: &Path) -> Result<(), String> {
     let pcm = aac::decode_aac(entrada)?;
-    let titulo = entrada.file_stem().and_then(|s| s.to_str()).unwrap_or("sin título");
-    let bytes = write_mmpt2(&pcm, titulo, "AAC (MP4/M4A), con pérdida; decodificado a PCM de 24 bits")?;
-    fs::write(salida, bytes).map_err(|e| format!("escribir salida: {e}"))
+    let ficha = Ficha {
+        titulo: titulo_de(entrada),
+        origen: "AAC (MP4/M4A), con pérdida; decodificado a PCM de 24 bits".into(),
+        ..Ficha::default()
+    };
+    guarda(salida, write_mmpt2(&pcm, &ficha)?)
 }
 
 fn exporta_mp3(entrada: &Path, salida: &Path, kbps: i32) -> Result<(), String> {

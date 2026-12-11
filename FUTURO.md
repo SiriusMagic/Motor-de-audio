@@ -297,9 +297,7 @@ ajenos (`wav.rs`, `flac.rs`) se mueve a `convertidor/` en la fase 2.
 1. ✅ Fase 0: plan fijado (este §8).
 2. ✅ Fase 1: contenedor v2 (`crates/mmpt-core/src/v2.rs`). Listo cuando pasan ida y vuelta, truncado,
    bytes alterados y fuzzing. El fuzzing es con entradas deterministas; cargo-fuzz queda para más adelante.
-3. ⬜ Fase 2: módulos del motor (`HEAD`, `TRAK`, `TAGS`, `PICT`, `THMB`, `LYRC`, `LOUD`, `SEEK`, `HASH`,
-   `ORIG`) en `mmpt-core`. Importación WAV y FLAC en `convertidor/` (hoy hay un lector de cada uno en
-   `mmpt-core`, a retirar). Listo cuando el audio importado es idéntico bit a bit a la fuente.
+3. ✅ Fase 2: módulos del motor en `crates/mmpt-core/src/meta/` (HEAD, TRAK, TAGS, PICT, THMB, LYRC, LOUD, SEEK, HASH, ORIG; MD5 propio, sonoridad BS.1770 con oráculo ebur128 en `convertidor/tests/importa.rs`). Importadores WAV y FLAC movidos a `convertidor/` (ya no están en el motor). Los lectores de WAV y FLAC reproducen el PCM de referencia bit a bit. Límites: el pico de LOUD es de muestra, no pico real (4×); no hay ganancia de álbum; PICT y THMB existen como módulos pero ningún importador les escribe imágenes todavía; CHAP no entra en esta fase.
 4. ⬜ Fase 3: índice de biblioteca (FST) en `mmpt-core`, medido contra FTS5. Solo necesita `HEAD`, así que
    puede avanzar en paralelo con la fase 2.
 5. ⬜ Fase 4: perfiles de reproducción (Ahorro, Balanceado, Cine, Dormilón, Deportes) en el motor, que

@@ -10,7 +10,7 @@
 //! Muestras: 8 bits se guardan con signo (`u8 - 128`), el resto en complemento
 //! a dos con la misma escala que el fichero.
 
-use crate::gosbi::Pcm;
+use mmpt_core::gosbi::Pcm;
 
 pub type Result<T> = std::result::Result<T, WavError>;
 
