@@ -71,6 +71,16 @@ fn main() {
         primera_erratas.push(t.elapsed().as_secs_f64() * 1000.0);
         std::hint::black_box(n);
     }
+    // Primera canción en frío: abrir y leer el registro 0 (carga los bloques de SONG que hacen falta).
+    let mut primera_cancion = Vec::new();
+    for _ in 0..5 {
+        let t = Instant::now();
+        let idx = Index::abre_archivo(Path::new(&args[3])).unwrap();
+        let titulo = idx.song(0).unwrap().map(|c| c.title.len()).unwrap_or(0);
+        primera_cancion.push(t.elapsed().as_secs_f64() * 1000.0);
+        std::hint::black_box(titulo);
+    }
+    println!("primera_cancion_ms_mediana={:.3}", mediana(primera_cancion));
     println!("primera_consulta_exacta_ms_mediana={:.3}", mediana(primera_exacta));
     println!("primera_consulta_erratas_ms_mediana={:.3}", mediana(primera_erratas));
 

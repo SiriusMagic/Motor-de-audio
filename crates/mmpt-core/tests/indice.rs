@@ -36,6 +36,10 @@ fn titulos(idx: &Index, ids: &[u32]) -> Vec<String> {
     ids.iter().map(|&i| idx.song(i).unwrap().unwrap().title).collect()
 }
 
+/// Índices de sección en el directorio: POST = 1, SONG = 3 (ver `indice/mod.rs`).
+const POST: usize = 1;
+const SONG: usize = 3;
+
 /// Escribe `bytes` en un archivo temporal único y devuelve su ruta.
 fn en_disco(nombre: &str, bytes: &[u8]) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("gidx-{}-{}", std::process::id(), nombre));
@@ -220,12 +224,12 @@ fn post_se_verifica_por_bloque_y_solo_lo_que_se_usa() {
     let bytes = biblioteca_grande();
     let ruta = en_disco("bloques.idx", &bytes);
     let idx = Index::abre_archivo(&ruta).unwrap();
-    assert_eq!(idx.bloques_post_cargados(), 0);
+    assert_eq!(idx.bloques_cargados(POST), 0);
 
     assert_eq!(idx.search_exacta("aaaprimero", &[]).unwrap().len(), 1);
-    let totales = idx.bloques_post_totales();
+    let totales = idx.bloques_totales(POST);
     assert!(totales >= 3, "el índice de prueba debe tener varios bloques de POST, tiene {totales}");
-    assert_eq!(idx.bloques_post_cargados(), 1, "una palabra en el bloque 0 carga solo ese bloque");
+    assert_eq!(idx.bloques_cargados(POST), 1, "una palabra en el bloque 0 carga solo ese bloque");
     std::fs::remove_file(ruta).ok();
 }
 
@@ -246,6 +250,39 @@ fn dano_en_el_ultimo_bloque_solo_rompe_lo_que_lo_usa() {
     let idx = Index::abre_archivo(&ruta).expect("el directorio y las cabeceras están sanos");
     assert_eq!(idx.search_exacta("aaaprimero", &[]).unwrap().len(), 1, "el bloque 0 está sano");
     assert_eq!(idx.search_exacta("zz019999", &[]).unwrap_err(), IndexError::BadCrc);
+    assert!(idx.verifica().is_err());
+    std::fs::remove_file(ruta).ok();
+}
+
+#[test]
+fn song_carga_solo_el_bloque_que_necesita() {
+    let bytes = biblioteca_grande();
+    let ruta = en_disco("song-bloques.idx", &bytes);
+    let idx = Index::abre_archivo(&ruta).unwrap();
+    assert_eq!(idx.song(0).unwrap().unwrap().title, "aaaprimero");
+    let totales = idx.bloques_totales(SONG);
+    assert!(totales >= 3, "SONG debe tener varios bloques, tiene {totales}");
+    // Dos bloques: el del número de canciones (al principio de SONG) y el del registro 0, que va
+    // después de la tabla de desplazamientos (~80 KB con 20 000 canciones).
+    assert_eq!(idx.bloques_cargados(SONG), 2, "la consulta carga solo los bloques que toca");
+    assert!(idx.bloques_cargados(SONG) < totales);
+    std::fs::remove_file(ruta).ok();
+}
+
+#[test]
+fn dano_en_el_ultimo_registro_solo_rompe_esa_cancion() {
+    let mut bytes = biblioteca_grande();
+    // Localiza SONG con el directorio: entrada 3 (byte 16 + 3·21 + 1 = 80 para el desplazamiento).
+    let base = 16 + 3 * 21;
+    let song_off = u64::from_le_bytes(bytes[base + 1..base + 9].try_into().unwrap()) as usize;
+    let song_len = u64::from_le_bytes(bytes[base + 9..base + 17].try_into().unwrap()) as usize;
+    // Último byte de SONG: pertenece al último registro.
+    bytes[song_off + song_len - 1] ^= 0x01;
+
+    let ruta = en_disco("dano-song.idx", &bytes);
+    let idx = Index::abre_archivo(&ruta).expect("el directorio y las cabeceras están sanos");
+    assert!(idx.song(0).unwrap().is_some(), "el registro 0 está sano");
+    assert_eq!(idx.song(20_000).unwrap_err(), IndexError::BadCrc);
     assert!(idx.verifica().is_err());
     std::fs::remove_file(ruta).ok();
 }

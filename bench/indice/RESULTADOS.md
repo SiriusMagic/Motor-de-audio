@@ -126,3 +126,20 @@ Consultas calientes (exacta, µs; la variación entre ejecuciones es de ±30 %):
 Pendiente: «la luna» y «ventan» en FTS5 son más rápidos en consultas con muy pocos resultados (ya era así
 antes). Y el registro de canción (SONG, 20 MB) se verifica entero la primera vez que se pide una canción:
 mismo problema, no está todavía por bloques.
+
+## SONG también por bloques
+
+SONG (20 MB con 200 000 canciones) pasa a bloques de 16 KB, igual que POST. Abrir una canción carga
+solo los bloques de la tabla de desplazamientos que toca y el bloque del registro.
+
+Medición (misma metodología):
+
+| Medida | Índice | FTS5 |
+|---|---|---|
+| Abrir, mediana | 0,0010 ms | 0,0308 ms |
+| Primera canción (abrir + leer el registro 0), mediana | **0,023 ms** | no aplica |
+| Primera consulta exacta «cancion» (abrir + buscar), mediana | 0,077 ms | 0,265 ms |
+| Primera consulta con erratas | 1,83 ms | no aplica |
+
+Las consultas calientes no cambian dentro de la variación de la medida. Pendiente: la primera consulta con
+erratas sigue cargando ORDT entera para ordenar los resultados.
