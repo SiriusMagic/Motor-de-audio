@@ -373,7 +373,7 @@ MPT4.5 File Structure:
 
 ## 📝 License
 
-MIT License - See LICENSE file
+Apache License 2.0 - See LICENSE file
 
 ---
 
