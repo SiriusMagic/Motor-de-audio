@@ -87,3 +87,42 @@ Consultas ya calientes (sin cambios respecto de la versión anterior, la carga e
 
 Pendiente, según el dueño: bajar la primera consulta exige verificar POST por bloques en vez de por sección,
 o aceptar ~1 ms. Medido por el mismo método en `indice_bench` (sección «Primera consulta»).
+
+## Opción 1: POST verificada por bloques de 16 KB
+
+La sección POST se divide en bloques de 16 KB con un CRC por bloque. Cada bloque se lee y verifica solo
+cuando una consulta lo necesita. La apertura no cambia: sigue leyendo solo 167 bytes.
+
+Además se corrigió un fallo de la versión anterior: `busca` calculaba el rango de título (cargando ORDT
+entera) aunque el resultado estuviera vacío o tuviera un solo elemento. Eso costaba ~1,3 ms en cada
+búsqueda en frío.
+
+Medición (200 000 canciones, misma metodología que arriba):
+
+| Medida | Índice v2 con bloques | FTS5 (SQLite 3.53) |
+|---|---|---|
+| Abrir, mediana | **0,0010 ms** | 0,0308 ms |
+| Primera consulta exacta «cancion» (abrir + buscar), mediana | **0,072 ms** | 0,265 ms |
+| Primera consulta con erratas «cancion» | 1,86 ms | no aplica |
+
+Primera consulta exacta: **cumple** (por debajo de FTS5). La primera consulta con erratas sigue siendo
+más lenta: carga ORDT entera (0,8 MB) para ordenar los resultados.
+
+Consultas calientes (exacta, µs; la variación entre ejecuciones es de ±30 %):
+
+| Consulta | Resultados | Índice v2 | FTS5 |
+|---|---|---|---|
+| cancion | 0 | 1,2 | 6,0 |
+| ca | 32 227 | 1 487 | 3 466 |
+| can | 786 | 24 | 67 |
+| ro mi | 876 | 656 | 2 689 |
+| la luna | 0 | 37 | 10 |
+| bohemian ma | 0 | 0,9 | 1 773 |
+| sol | 28 827 | 1 843 | 3 400 |
+| zu | 25 846 | 1 621 | 2 932 |
+| ventan | 586 | 12,6 | 58 |
+| mor brebe | 27 | 35 | 87 |
+
+Pendiente: «la luna» y «ventan» en FTS5 son más rápidos en consultas con muy pocos resultados (ya era así
+antes). Y el registro de canción (SONG, 20 MB) se verifica entero la primera vez que se pide una canción:
+mismo problema, no está todavía por bloques.

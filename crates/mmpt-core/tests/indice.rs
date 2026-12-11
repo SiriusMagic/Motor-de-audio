@@ -203,3 +203,49 @@ fn indice_vacio_es_valido() {
     idx.verifica().unwrap();
     assert!(matches!(Index::open(b"nope"), Err(IndexError::BadMagic)));
 }
+
+/// Índice con muchos términos: POST ocupa varios bloques de `POST_BLOQUE`. «aaaprimero» es el
+/// primer término (su lista está en el bloque 0) y «zz019999» el último (su lista está al final).
+fn biblioteca_grande() -> Vec<u8> {
+    let mut b = Builder::new();
+    b.add(cancion("aaaprimero", "", 0, 0, b"spa", "/m/primero.mmpt2"));
+    for i in 0..20_000u32 {
+        b.add(cancion(&format!("zz{i:06}"), "", 0, 0, b"spa", "/m/x.mmpt2"));
+    }
+    b.build().unwrap()
+}
+
+#[test]
+fn post_se_verifica_por_bloque_y_solo_lo_que_se_usa() {
+    let bytes = biblioteca_grande();
+    let ruta = en_disco("bloques.idx", &bytes);
+    let idx = Index::abre_archivo(&ruta).unwrap();
+    assert_eq!(idx.bloques_post_cargados(), 0);
+
+    assert_eq!(idx.search_exacta("aaaprimero", &[]).unwrap().len(), 1);
+    let totales = idx.bloques_post_totales();
+    assert!(totales >= 3, "el índice de prueba debe tener varios bloques de POST, tiene {totales}");
+    assert_eq!(idx.bloques_post_cargados(), 1, "una palabra en el bloque 0 carga solo ese bloque");
+    std::fs::remove_file(ruta).ok();
+}
+
+#[test]
+fn dano_en_el_ultimo_bloque_solo_rompe_lo_que_lo_usa() {
+    let mut bytes = biblioteca_grande();
+    // Localiza POST con el directorio: entrada 1, desplazamiento u64 en el byte 16 + 21 + 1.
+    let post_off = u64::from_le_bytes(bytes[38..46].try_into().unwrap()) as usize;
+    let post_len = u64::from_le_bytes(bytes[46..54].try_into().unwrap()) as usize;
+    let nb = u32::from_le_bytes(bytes[post_off..post_off + 4].try_into().unwrap()) as usize;
+    let cabecera = 4 + 4 * nb;
+    // Último byte de los datos de POST: pertenece al último bloque.
+    let ultimo = post_off + post_len - 1;
+    assert!(ultimo >= post_off + cabecera);
+    bytes[ultimo] ^= 0x01;
+
+    let ruta = en_disco("dano-bloque.idx", &bytes);
+    let idx = Index::abre_archivo(&ruta).expect("el directorio y las cabeceras están sanos");
+    assert_eq!(idx.search_exacta("aaaprimero", &[]).unwrap().len(), 1, "el bloque 0 está sano");
+    assert_eq!(idx.search_exacta("zz019999", &[]).unwrap_err(), IndexError::BadCrc);
+    assert!(idx.verifica().is_err());
+    std::fs::remove_file(ruta).ok();
+}

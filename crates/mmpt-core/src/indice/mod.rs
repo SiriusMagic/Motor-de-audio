@@ -10,7 +10,9 @@
 //! secciones (cada una verificada con su CRC la primera vez que se usa):
 //!   TERM  n u32 · desplazamiento u32 de cada término (7 × n) · términos: longitud u16, texto,
 //!         desplazamiento u32 en POST, cuenta u32. Ordenados, para búsqueda binaria.
-//!   POST  listas de canciones: ids en varint con deltas.
+//!   POST  n_bloques u32 · CRC32 de cada bloque (4 × n) · datos: listas de canciones (ids en varint
+//!         con deltas), en bloques de 16 KB. El CRC del directorio cubre n_bloques y la tabla de CRC;
+//!         cada bloque se verifica la primera vez que se lee.
 //!   FACE  facetas: n u32; por faceta: clave (longitud u16 + texto), cuenta u32, ids en varint.
 //!   SONG  n u32 · desplazamiento u32 de cada registro · registros (ruta, mtime, hash, título,
 //!         artista, álbum, año, género, idioma, duración).
@@ -60,6 +62,9 @@ const ENTRADA_LEN: usize = 1 + 8 + 8 + 4;
 const DIR_CUERPO: usize = CABECERA_LEN + NSEC * ENTRADA_LEN;
 /// Cabecera + directorio + CRC: el arranque lee exactamente esto.
 pub const DIR_LEN: usize = DIR_CUERPO + 4;
+
+/// Tamaño de bloque de la sección POST: cada bloque lleva su CRC y se verifica solo al usarlo.
+pub const POST_BLOQUE: usize = 16 * 1024;
 
 const I_TERM: usize = 0;
 const I_POST: usize = 1;
@@ -213,7 +218,7 @@ impl Builder {
         // Mismo orden que `TAGS`.
         let secciones: [(u8, Vec<u8>); NSEC] = [
             (TAG_TERM, term),
-            (TAG_POST, post),
+            (TAG_POST, empaqueta_post(&post)),
             (TAG_FACE, face),
             (TAG_SONG, song),
             (TAG_ORDT, u32s(&por_titulo)),
@@ -232,7 +237,7 @@ impl Builder {
             out.push(*tag);
             out.extend_from_slice(&cursor.to_le_bytes());
             out.extend_from_slice(&(datos.len() as u64).to_le_bytes());
-            put_u32(&mut out, v2::crc32(datos));
+            put_u32(&mut out, crc_directorio(*tag, datos));
             cursor += datos.len() as u64;
         }
         debug_assert_eq!(out.len(), DIR_CUERPO);
@@ -242,6 +247,28 @@ impl Builder {
             out.extend_from_slice(datos);
         }
         Ok(out)
+    }
+}
+
+/// Empaqueta las listas en bloques de `POST_BLOQUE` con su tabla de CRC.
+fn empaqueta_post(raw: &[u8]) -> Vec<u8> {
+    let crcs: Vec<u32> = raw.chunks(POST_BLOQUE).map(v2::crc32).collect();
+    let mut out = Vec::with_capacity(4 + 4 * crcs.len() + raw.len());
+    put_u32(&mut out, crcs.len() as u32);
+    out.extend_from_slice(&u32s(&crcs));
+    out.extend_from_slice(raw);
+    out
+}
+
+/// CRC que guarda el directorio: la sección entera, salvo POST, que solo cubre su cabecera y
+/// su tabla de CRC (sus bloques se verifican aparte).
+fn crc_directorio(tag: u8, datos: &[u8]) -> u32 {
+    if tag == TAG_POST {
+        let nb = u32_en(datos, 0).unwrap_or(0) as usize;
+        let fin = (4 + 4 * nb).min(datos.len());
+        v2::crc32(&datos[..fin])
+    } else {
+        v2::crc32(datos)
     }
 }
 
@@ -291,6 +318,20 @@ pub struct Index {
     facetas: OnceCell<BTreeMap<String, Vec<u32>>>,
     ordenes: [OnceCell<Vec<u32>>; 3],
     rango_titulo: OnceCell<Vec<u32>>,
+    /// Cabecera y tabla de CRC de POST (se leen la primera vez).
+    post_meta: OnceCell<PostMeta>,
+    /// Bloques de POST ya leídos y verificados, uno por posición.
+    post_bloques: OnceCell<Vec<OnceCell<Vec<u8>>>>,
+}
+
+/// Cabecera de POST ya verificada: número de bloques, CRC de cada uno y dónde empiezan los datos.
+struct PostMeta {
+    nb: usize,
+    crcs: Vec<u32>,
+    /// Desplazamiento absoluto en el archivo (o en el vector) de los datos de POST.
+    datos_off: u64,
+    /// Bytes de datos de POST (sin la cabecera).
+    raw_len: usize,
 }
 
 /// Lee `buf.len()` bytes en `off` sin mover ningún cursor. Solo unix (Android y Linux).
@@ -383,11 +424,16 @@ impl Index {
             facetas: OnceCell::new(),
             ordenes: Default::default(),
             rango_titulo: OnceCell::new(),
+            post_meta: OnceCell::new(),
+            post_bloques: OnceCell::new(),
         }
     }
 
     /// Bytes de la sección `i`, verificados con su CRC la primera vez que se piden.
     fn seccion(&self, i: usize) -> Result<&[u8]> {
+        if i == I_POST {
+            return Err(IndexError::Corrupt("POST se lee por bloques"));
+        }
         let e = self.dir[i];
         match &self.fuente {
             Fuente::Memoria(v) => {
@@ -422,6 +468,16 @@ impl Index {
             Fuente::Archivo { .. } => self.cargada.iter().filter(|c| c.get().is_some()).count(),
             Fuente::Memoria(_) => self.verificada.iter().filter(|c| c.get()).count(),
         }
+    }
+
+    /// Bloques de POST ya leídos y verificados. Diagnóstico, como `secciones_cargadas`.
+    pub fn bloques_post_cargados(&self) -> usize {
+        self.post_bloques.get().map_or(0, |v| v.iter().filter(|c| c.get().is_some()).count())
+    }
+
+    /// Número de bloques de POST (0 si aún no se ha leído la cabecera de POST).
+    pub fn bloques_post_totales(&self) -> usize {
+        self.post_meta.get().map_or(0, |m| m.nb)
     }
 
     /// Número de canciones.
@@ -525,11 +581,15 @@ impl Index {
     /// Comprueba todo el índice: CRC de cada sección y estructura de cada una. Es lento a
     /// propósito; no se llama al abrir.
     pub fn verifica(&self) -> Result<()> {
-        for i in 0..NSEC {
+        for i in (0..NSEC).filter(|&i| i != I_POST) {
             self.seccion(i)?;
         }
+        let nb = self.post_meta()?.nb;
+        for k in 0..nb {
+            self.post_bloque(k)?;
+        }
         let d = Diccionario::abre(self.seccion(I_TERM)?)?;
-        let largo_post = self.seccion(I_POST)?.len();
+        let largo_post = self.post_meta()?.raw_len;
         let mut anterior: Option<&str> = None;
         for i in 0..d.n {
             let (t, off, _) = d.entrada(i)?;
@@ -550,6 +610,74 @@ impl Index {
         self.by_date()?;
         self.rango_titulo()?;
         Ok(())
+    }
+
+    /// Bytes `[off, off + len)` del archivo o del vector, sin verificar nada.
+    fn leer_rango(&self, off: u64, len: usize) -> Result<Vec<u8>> {
+        match &self.fuente {
+            Fuente::Archivo { file } => {
+                let mut buf = vec![0u8; len];
+                lee_en(file, off, &mut buf).map_err(io_err)?;
+                Ok(buf)
+            }
+            Fuente::Memoria(v) => {
+                let inicio = usize::try_from(off).map_err(|_| IndexError::Truncated)?;
+                let fin = inicio.checked_add(len).ok_or(IndexError::Truncated)?;
+                v.get(inicio..fin).map(<[u8]>::to_vec).ok_or(IndexError::Truncated)
+            }
+        }
+    }
+
+    /// Cabecera de POST: número de bloques y su CRC. Se verifica con el CRC del directorio.
+    fn post_meta(&self) -> Result<&PostMeta> {
+        if let Some(m) = self.post_meta.get() {
+            return Ok(m);
+        }
+        let e = self.dir[I_POST];
+        if e.len < 4 {
+            return Err(IndexError::Corrupt("POST truncado"));
+        }
+        let nb_bytes = self.leer_rango(e.off, 4)?;
+        let nb = u32_en(&nb_bytes, 0)? as usize;
+        let cabecera = 4usize
+            .checked_add(nb.checked_mul(4).ok_or(IndexError::TooLarge("bloques de POST"))?)
+            .ok_or(IndexError::TooLarge("bloques de POST"))?;
+        if cabecera as u64 > e.len {
+            return Err(IndexError::Corrupt("tabla de bloques fuera de POST"));
+        }
+        let tabla = self.leer_rango(e.off + 4, cabecera - 4)?;
+        let mut cuerpo = nb_bytes;
+        cuerpo.extend_from_slice(&tabla);
+        if v2::crc32(&cuerpo) != e.crc {
+            return Err(IndexError::BadCrc);
+        }
+        let crcs: Vec<u32> = tabla.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        let raw_len = e.len as usize - cabecera;
+        if nb != raw_len.div_ceil(POST_BLOQUE) {
+            return Err(IndexError::Corrupt("número de bloques de POST"));
+        }
+        let _ = self.post_meta.set(PostMeta { nb, crcs, datos_off: e.off + cabecera as u64, raw_len });
+        self.post_meta.get().ok_or(IndexError::Corrupt("caché de POST"))
+    }
+
+    /// Bloque `k` de POST, verificado con su CRC la primera vez que se pide.
+    fn post_bloque(&self, k: usize) -> Result<&[u8]> {
+        let m = self.post_meta()?;
+        if k >= m.nb {
+            return Err(IndexError::Corrupt("lista fuera de rango"));
+        }
+        let cajas = self.post_bloques.get_or_init(|| (0..m.nb).map(|_| OnceCell::new()).collect());
+        if let Some(b) = cajas[k].get() {
+            return Ok(b);
+        }
+        let inicio = k * POST_BLOQUE;
+        let len = (m.raw_len - inicio).min(POST_BLOQUE);
+        let bytes = self.leer_rango(m.datos_off + inicio as u64, len)?;
+        if v2::crc32(&bytes) != m.crcs[k] {
+            return Err(IndexError::BadCrc);
+        }
+        let _ = cajas[k].set(bytes);
+        cajas[k].get().map(Vec::as_slice).ok_or(IndexError::Corrupt("caché de bloque"))
     }
 
     fn busca(&self, consulta: &str, filtros: &[&str], erratas: bool) -> Result<Vec<u32>> {
@@ -597,12 +725,15 @@ impl Index {
             None => Ok(self.by_title()?.iter().copied().filter(|&id| filtrar(id)).collect()),
             // Con palabras: se ordenan solo los resultados, no todo el índice.
             Some(ids) => {
-                let rango = self.rango_titulo()?;
                 let mut resultado: Vec<u32> = ids
                     .into_iter()
                     .filter(|&id| (id as usize) < self.n && filtrar(id))
                     .collect();
-                resultado.sort_unstable_by_key(|&id| rango[id as usize]);
+                // El rango de título solo hace falta si hay algo que ordenar.
+                if resultado.len() > 1 {
+                    let rango = self.rango_titulo()?;
+                    resultado.sort_unstable_by_key(|&id| rango[id as usize]);
+                }
                 Ok(resultado)
             }
         }
@@ -662,14 +793,33 @@ impl Index {
     }
 
     fn lista(&self, off: u32, cnt: u32) -> Result<Vec<u32>> {
-        let post = self.seccion(I_POST)?;
         let mut out = Vec::with_capacity(cnt as usize);
+        // Cursor sobre el bloque actual: la caché de bloques se consulta solo al cambiar de bloque.
         let mut pos = off as usize;
+        let mut k_actual = usize::MAX;
+        let mut bloque: &[u8] = &[];
         let mut anterior = 0u32;
         for _ in 0..cnt {
-            let (delta, sig) = leer_varint(post, pos).ok_or(IndexError::Corrupt("lista truncada"))?;
-            pos = sig;
-            anterior = anterior.wrapping_add(delta as u32);
+            let mut v = 0u64;
+            let mut shift = 0u32;
+            loop {
+                let k = pos / POST_BLOQUE;
+                if k != k_actual {
+                    bloque = self.post_bloque(k)?;
+                    k_actual = k;
+                }
+                let b = *bloque.get(pos % POST_BLOQUE).ok_or(IndexError::Corrupt("lista fuera de rango"))?;
+                pos += 1;
+                if shift >= 64 {
+                    return Err(IndexError::Corrupt("varint demasiado largo"));
+                }
+                v |= ((b & 0x7F) as u64) << shift;
+                if b & 0x80 == 0 {
+                    break;
+                }
+                shift += 7;
+            }
+            anterior = anterior.wrapping_add(v as u32);
             out.push(anterior);
         }
         Ok(out)
