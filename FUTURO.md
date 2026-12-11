@@ -266,7 +266,7 @@ Este §8 recoge el plan y lo ajusta a las reglas de §4 y de `CLAUDE.md`, que si
 - Cada lector de datos externos: prueba contra referencia exacta, prueba de datos truncados, prueba de
   bytes alterados sin `panic`, y fuzzing.
 - ffmpeg/ffprobe solo como oráculo de pruebas (regla 5).
-- **AAC solo en `convertidor/`.** El motor, la app y `mmpt-core` nunca leen, escriben ni combinan AAC. El convertidor lee AAC (y otros formatos con pérdida) y lo traduce a `.mmpt2` o `.mmpt5`. De AAC se toman ideas de diseño para el motor, sin copiar código ajeno sin licencia permisiva.
+- **Formatos ajenos solo en `convertidor/`.** El motor, la app y `mmpt-core` nunca leen, escriben ni combinan AAC, FLAC, MP3, MP4, MKV, Opus, Vorbis ni ningún otro formato o contenedor ajeno. Solo `.mmpt2` y `.mmpt5`. El convertidor lee esos formatos y los traduce a `.mmpt2` o `.mmpt5` según haga falta. Lo mismo aplica a contenedores, formatos y diseños: de ellos se toman ideas, escritas de nuevo.
 
 ### 8.3 Patentes y licencias
 
