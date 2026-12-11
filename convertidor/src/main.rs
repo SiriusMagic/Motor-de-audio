@@ -9,7 +9,7 @@
 //!   convertidor aac  <entrada.m4a>  <salida.mmpt2>   importa AAC (M4A/MP4), con pérdida en la fuente
 //!   convertidor mp3  <entrada.mmpt> <salida.mp3> [kbps]  exporta para compartir
 
-mod aac;
+mod con_perdida;
 mod importa;
 mod lame;
 mod mmpt;
@@ -28,11 +28,13 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    let uso = "uso: convertidor wav|flac|aac <entrada> <salida.mmpt2> | convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps]";
+    let uso = "uso: convertidor wav|flac|aac|mp3-lee|ogg-lee <entrada> <salida.mmpt2> | convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps]";
     match args.get(1).map(String::as_str) {
         Some("wav") if args.len() == 4 => importa_wav(Path::new(&args[2]), Path::new(&args[3])),
         Some("flac") if args.len() == 4 => importa_flac(Path::new(&args[2]), Path::new(&args[3])),
-        Some("aac") if args.len() == 4 => importa_aac(Path::new(&args[2]), Path::new(&args[3])),
+        Some("aac") if args.len() == 4 => importa_con_perdida(Path::new(&args[2]), Path::new(&args[3]), "AAC (MP4/M4A)"),
+        Some("mp3-lee") if args.len() == 4 => importa_con_perdida(Path::new(&args[2]), Path::new(&args[3]), "MP3"),
+        Some("ogg-lee") if args.len() == 4 => importa_con_perdida(Path::new(&args[2]), Path::new(&args[3]), "Vorbis (Ogg)"),
         Some("mp3") if args.len() == 4 || args.len() == 5 => {
             let kbps: i32 = match args.get(4) {
                 Some(s) => s.parse().map_err(|_| "kbps no válido".to_string())?,
@@ -78,11 +80,11 @@ fn importa_flac(entrada: &Path, salida: &Path) -> Result<(), String> {
     guarda(salida, write_mmpt2(&pcm, &ficha)?)
 }
 
-fn importa_aac(entrada: &Path, salida: &Path) -> Result<(), String> {
-    let pcm = aac::decode_aac(entrada)?;
+fn importa_con_perdida(entrada: &Path, salida: &Path, formato: &str) -> Result<(), String> {
+    let pcm = con_perdida::decodifica(entrada)?;
     let ficha = Ficha {
         titulo: titulo_de(entrada),
-        origen: "AAC (MP4/M4A), con pérdida; decodificado a PCM de 24 bits".into(),
+        origen: format!("{formato}, con pérdida; decodificado a PCM de 24 bits"),
         ..Ficha::default()
     };
     guarda(salida, write_mmpt2(&pcm, &ficha)?)

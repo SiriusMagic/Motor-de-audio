@@ -1,10 +1,12 @@
-//! Lector de AAC (MP4/M4A) para el convertidor.
+//! Lectores con pérdida para el convertidor: AAC (MP4/M4A), MP3 y Vorbis (Ogg).
 //!
 //! Decodifica con Symphonia (MPL-2.0, Rust puro, usado sin modificar) y entrega PCM de 24 bits
-//! listo para `.mmpt2`. AAC nunca sale de esta carpeta: el motor y la app no lo leen.
+//! listo para `.mmpt2`. Estos formatos nunca salen de esta carpeta: el motor y la app no los leen.
+//! La pérdida de la fuente no se recupera; `ORIG` deja anotado el origen.
 //!
 //! Limitaciones actuales: no aplica el recorte de retardo del codificador (gapless), así que la
-//! duración puede diferir de la de la fuente en unos milisegundos.
+//! duración puede diferir de la de la fuente en unos milisegundos. Opus no está: Symphonia no
+//! trae decodificador de Opus.
 
 use std::fs::File;
 use std::path::Path;
@@ -18,8 +20,9 @@ use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-/// Decodifica la primera pista de audio AAC de un MP4 o M4A a PCM de 24 bits.
-pub fn decode_aac(path: &Path) -> Result<Pcm, String> {
+/// Decodifica la primera pista de audio de un archivo con pérdida a PCM de 24 bits.
+/// El formato se reconoce por el contenido; la extensión solo es una pista.
+pub fn decodifica(path: &Path) -> Result<Pcm, String> {
     let file = File::open(path).map_err(|e| format!("abrir entrada: {e}"))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
 
@@ -30,7 +33,7 @@ pub fn decode_aac(path: &Path) -> Result<Pcm, String> {
 
     let mut format = symphonia::default::get_probe()
         .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
-        .map_err(|e| format!("no reconocido como MP4/M4A: {e}"))?;
+        .map_err(|e| format!("formato no reconocido: {e}"))?;
 
     let track = format
         .default_track(TrackType::Audio)

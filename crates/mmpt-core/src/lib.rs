@@ -10,6 +10,7 @@
 
 pub mod container;
 pub mod meta;
+pub mod perfil;
 pub mod v2;
 pub mod dsp;
 pub mod gosbi;
