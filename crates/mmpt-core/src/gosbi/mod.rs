@@ -148,8 +148,18 @@ fn encode_stereo_block(w: &mut BitWriter, left: &[i64], right: &[i64], bits: u32
     subframe::write(w, b, bbps, &pb);
 }
 
-/// Decodifica un archivo GSBI completo.
-pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
+/// Cabecera de un flujo GSBI, validada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stream {
+    pub sample_rate: u32,
+    pub channels: u8,
+    pub bits: u8,
+    /// Fotogramas totales (muestras por canal).
+    pub frames: u64,
+}
+
+/// Lee y valida la cabecera GSBI (los primeros [`HEADER_LEN`] bytes del flujo).
+pub fn stream_header(bytes: &[u8]) -> Result<Stream, GsbError> {
     if !is_gosbi(bytes) {
         return Err(GsbError::BadHeader);
     }
@@ -166,6 +176,22 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
     }
     let sample_rate = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
     let frames = u64::from_le_bytes(bytes[12..20].try_into().map_err(|_| GsbError::Truncated)?);
+    Ok(Stream { sample_rate, channels, bits, frames })
+}
+
+/// Lee un bloque de `len` fotogramas (todos los canales) desde `r`.
+fn read_block(r: &mut BitReader, ch: usize, len: usize, bps: u32) -> Result<Vec<Vec<i64>>, GsbError> {
+    if ch == 2 {
+        decode_stereo_block(r, len, bps)
+    } else {
+        (0..ch).map(|_| subframe::read(r, len, bps)).collect()
+    }
+}
+
+/// Decodifica un archivo GSBI completo.
+pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
+    let st = stream_header(bytes)?;
+    let (sample_rate, channels, bits, frames) = (st.sample_rate, st.channels, st.bits, st.frames);
     let ch = channels as usize;
     let total = (frames as usize).checked_mul(ch).ok_or(GsbError::Corrupt("tamaño"))?;
     if total > (1 << 31) {
@@ -181,11 +207,7 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
     let mut done = 0usize;
     while done < frames as usize {
         let len = FRAME.min(frames as usize - done);
-        let block: Vec<Vec<i64>> = if ch == 2 {
-            decode_stereo_block(&mut r, len, bps)?
-        } else {
-            (0..ch).map(|_| subframe::read(&mut r, len, bps)).collect::<Result<_, _>>()?
-        };
+        let block = read_block(&mut r, ch, len, bps)?;
         samples.reserve(len * ch);
         for i in 0..len {
             for chan in block.iter() {
@@ -196,6 +218,26 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, GsbError> {
     }
     debug_assert_eq!(samples.len(), total);
     Ok(Pcm { sample_rate, channels, bits, samples })
+}
+
+/// Decodifica un solo bloque (hasta [`FRAME`] fotogramas) que empieza en el bit `first_bit` (0..8)
+/// de `bytes`. `bytes` debe empezar en el byte que contiene el inicio del bloque, según el índice
+/// de [`encode_indexed`] (o la tabla SEEK). Devuelve las muestras entrelazadas.
+pub fn decode_block(bytes: &[u8], first_bit: u32, st: &Stream, len: usize) -> Result<Vec<i32>, GsbError> {
+    if first_bit >= 8 || len == 0 || len > FRAME {
+        return Err(GsbError::Unsupported("bloque fuera de rango"));
+    }
+    let ch = st.channels as usize;
+    let mut r = BitReader::new(bytes);
+    r.get(first_bit)?;
+    let block = read_block(&mut r, ch, len, st.bits as u32)?;
+    let mut out = Vec::with_capacity(len * ch);
+    for i in 0..len {
+        for chan in block.iter() {
+            out.push(chan[i] as i32);
+        }
+    }
+    Ok(out)
 }
 
 fn decode_stereo_block(r: &mut BitReader, len: usize, bits: u32) -> Result<Vec<Vec<i64>>, GsbError> {
@@ -361,5 +403,80 @@ mod huge_header_tests {
         let mut bytes = encode(&pcm).unwrap();
         bytes[12..20].copy_from_slice(&(1u64 << 30).to_le_bytes());
         assert!(decode(&bytes).is_err());
+    }
+}
+
+#[cfg(test)]
+mod bloques {
+    use super::*;
+
+    /// Señal de prueba: senoide con un poco de ruido determinista, en `bits` bits y `ch` canales.
+    fn senal(frames: usize, ch: usize, bits: u8) -> Pcm {
+        let half = 1i64 << (bits - 1);
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut samples = Vec::with_capacity(frames * ch);
+        for i in 0..frames {
+            for c in 0..ch {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let ruido = ((seed >> 40) as i64 % 64) - 32;
+                let onda = ((i as f64 * 0.01 * (c + 1) as f64).sin() * (half as f64 * 0.6)) as i64;
+                samples.push((onda + ruido).clamp(-half, half - 1) as i32);
+            }
+        }
+        Pcm { sample_rate: 44_100, channels: ch as u8, bits, samples }
+    }
+
+    /// Decodifica cada bloque a partir de su posición del índice y compara con el original.
+    #[test]
+    fn cada_bloque_suelto_es_igual_que_su_parte_del_archivo() {
+        for (frames, ch, bits) in [(FRAME * 2 + 777, 2usize, 16u8), (FRAME + 5, 1, 24), (FRAME * 3 - 1, 3, 16)] {
+            let pcm = senal(frames, ch, bits);
+            let (bytes, index) = encode_indexed(&pcm).unwrap();
+            let st = stream_header(&bytes).unwrap();
+            assert_eq!(st.frames, frames as u64);
+            let datos = &bytes[HEADER_LEN..];
+            for (k, &(muestra, bit)) in index.iter().enumerate() {
+                let len = FRAME.min(frames - muestra as usize);
+                let desde = (bit / 8) as usize;
+                let got = decode_block(&datos[desde..], (bit % 8) as u32, &st, len).unwrap();
+                let want = &pcm.samples[muestra as usize * ch..(muestra as usize + len) * ch];
+                assert_eq!(got, want, "bloque {k} de {ch} canales, {bits} bits");
+            }
+        }
+    }
+
+    #[test]
+    fn argumentos_fuera_de_rango_son_error() {
+        let pcm = senal(100, 2, 16);
+        let (bytes, _) = encode_indexed(&pcm).unwrap();
+        let st = stream_header(&bytes).unwrap();
+        let datos = &bytes[HEADER_LEN..];
+        assert!(decode_block(datos, 8, &st, 10).is_err());
+        assert!(decode_block(datos, 0, &st, 0).is_err());
+        assert!(decode_block(datos, 0, &st, FRAME + 1).is_err());
+    }
+
+    #[test]
+    fn datos_truncados_son_error_y_alterados_nunca_hacen_panico() {
+        let pcm = senal(FRAME + 300, 2, 16);
+        let (bytes, _) = encode_indexed(&pcm).unwrap();
+        let st = stream_header(&bytes).unwrap();
+        let datos = &bytes[HEADER_LEN..];
+        assert!(decode_block(&datos[..4], 0, &st, FRAME).is_err());
+        for i in (0..datos.len()).step_by(7) {
+            let mut malo = datos.to_vec();
+            malo[i] ^= 0xA5;
+            // Basta con que no entre en pánico; el resultado puede ser error o muestras distintas.
+            let _ = decode_block(&malo, 0, &st, FRAME);
+        }
+    }
+
+    #[test]
+    fn cabecera_mala_es_error() {
+        let pcm = senal(10, 2, 16);
+        let (mut bytes, _) = encode_indexed(&pcm).unwrap();
+        assert!(stream_header(&bytes[..10]).is_err());
+        bytes[0] = b'X';
+        assert!(stream_header(&bytes).is_err());
     }
 }

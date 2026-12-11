@@ -400,6 +400,74 @@ fn write_header(out: &mut [u8], profile: u8, flags: u16, count: usize, table_off
     out[28..32].copy_from_slice(&crc.to_le_bytes());
 }
 
+/// Cabecera fija leída sin cargar el resto del archivo (para streaming desde disco).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Header {
+    pub profile: u8,
+    pub flags: u16,
+    /// Número de bloques de la tabla.
+    pub count: u32,
+    /// Desplazamiento de la tabla en el archivo.
+    pub table_off: u64,
+    /// Desplazamiento de HEAD (0 si no hay).
+    pub head_off: u64,
+}
+
+/// Una entrada de la tabla: tipo, desplazamiento de la cabecera del bloque, longitud de la carga y su CRC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry {
+    pub ty: [u8; 4],
+    pub off: u64,
+    pub len: u64,
+    pub crc: u32,
+}
+
+/// Valida los primeros [`HEADER_LEN`] bytes de un archivo v2 (magia, versión, perfil y CRC).
+pub fn read_header(h: &[u8]) -> Result<Header> {
+    if h.len() < 4 || &h[..4] != MAGIC {
+        return Err(V2Error::BadMagic);
+    }
+    if h.len() < HEADER_LEN {
+        return Err(V2Error::Truncated);
+    }
+    if h[4] != VERSION {
+        return Err(V2Error::UnsupportedVersion(h[4]));
+    }
+    let profile = h[5];
+    if profile != PROFILE_MUSIC && profile != PROFILE_VIDEO {
+        return Err(V2Error::BadProfile(profile));
+    }
+    if crc32(&h[..28]) != read_u32(h, 28) {
+        return Err(V2Error::HeaderCrc);
+    }
+    Ok(Header {
+        profile,
+        flags: read_u16(h, 6),
+        count: read_u32(h, 8),
+        table_off: read_u64(h, 12),
+        head_off: read_u64(h, 20),
+    })
+}
+
+/// Decodifica la tabla de `count` entradas. `t` debe tener exactamente `count * ENTRY_LEN` bytes.
+pub fn read_table(t: &[u8], count: u32) -> Result<Vec<Entry>> {
+    let n = count as usize;
+    if n.checked_mul(ENTRY_LEN) != Some(t.len()) {
+        return Err(V2Error::Truncated);
+    }
+    Ok((0..n)
+        .map(|i| {
+            let e = i * ENTRY_LEN;
+            Entry {
+                ty: [t[e], t[e + 1], t[e + 2], t[e + 3]],
+                off: read_u64(t, e + 4),
+                len: read_u64(t, e + 12),
+                crc: read_u32(t, e + 20),
+            }
+        })
+        .collect())
+}
+
 fn to_usize(v: u64) -> Option<usize> {
     usize::try_from(v).ok()
 }
@@ -509,3 +577,39 @@ mod crc_tests {
     }
 }
 
+
+#[cfg(test)]
+mod lectura_por_partes {
+    use super::*;
+
+    /// La cabecera y la tabla leídas por partes dan lo mismo que `open` sobre el archivo entero.
+    #[test]
+    fn cabecera_y_tabla_coinciden_con_open() {
+        let uno = [1u8, 2, 3, 4, 5];
+        let dos = [9u8; 40];
+        let blocks = [
+            Block { ty: *b"HEAD", flags: BLOCK_CRITICAL, version: 1, payload: &uno },
+            Block { ty: *b"AUDF", flags: BLOCK_CRITICAL, version: 1, payload: &dos },
+        ];
+        let bytes = write(PROFILE_MUSIC, FLAG_TABLE_FIRST, &blocks).unwrap();
+        let h = read_header(&bytes[..HEADER_LEN]).unwrap();
+        assert_eq!(h.profile, PROFILE_MUSIC);
+        assert_eq!(h.count, 2);
+        let t0 = h.table_off as usize;
+        let tabla = read_table(&bytes[t0..t0 + h.count as usize * ENTRY_LEN], h.count).unwrap();
+        let audio = tabla.iter().find(|e| e.ty == *b"AUDF").unwrap();
+        let ini = audio.off as usize + BLOCK_HEADER_LEN;
+        assert_eq!(&bytes[ini..ini + audio.len as usize], &dos[..]);
+        assert_eq!(crc32(&dos), audio.crc);
+    }
+
+    #[test]
+    fn cabecera_alterada_o_corta_es_error() {
+        let bytes = write(PROFILE_MUSIC, 0, &[]).unwrap();
+        assert!(read_header(&bytes[..10]).is_err());
+        let mut malo = bytes.clone();
+        malo[9] ^= 1;
+        assert!(read_header(&malo[..HEADER_LEN]).is_err());
+        assert!(read_table(&[0u8; 5], 1).is_err());
+    }
+}
