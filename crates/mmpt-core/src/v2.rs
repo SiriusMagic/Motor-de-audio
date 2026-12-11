@@ -418,15 +418,28 @@ fn read_u64(d: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(b)
 }
 
-/// CRC32 IEEE (reflejado, polinomio 0xEDB88320), calculado bit a bit.
+/// Tabla del CRC32 IEEE (reflejado, polinomio 0xEDB88320), calculada en compilación.
+const CRC_TABLA: [u32; 256] = {
+    let mut t = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u32;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            k += 1;
+        }
+        t[i] = c;
+        i += 1;
+    }
+    t
+};
+
+/// CRC32 IEEE (reflejado, polinomio 0xEDB88320), con tabla de 256 entradas.
 pub fn crc32(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in data {
-        crc ^= byte as u32;
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
+        crc = CRC_TABLA[((crc ^ byte as u32) & 0xFF) as usize] ^ (crc >> 8);
     }
     !crc
 }

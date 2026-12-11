@@ -13,4 +13,5 @@ pub mod meta;
 pub mod v2;
 pub mod dsp;
 pub mod gosbi;
+pub mod indice;
 pub mod video;
