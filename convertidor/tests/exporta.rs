@@ -34,6 +34,7 @@ fn exporta_estereo_a_mp3() {
     fs::write(&entrada, &bytes).unwrap();
 
     let estado = Command::new(env!("CARGO_BIN_EXE_convertidor"))
+        .arg("mp3")
         .arg(&entrada)
         .arg(&salida)
         .arg("192")
@@ -66,6 +67,7 @@ fn rechaza_entrada_mala_sin_panic() {
     fs::write(&entrada, b"no es un contenedor").unwrap();
     let salida = temp("nada.mp3");
     let estado = Command::new(env!("CARGO_BIN_EXE_convertidor"))
+        .arg("mp3")
         .arg(&entrada)
         .arg(&salida)
         .status()

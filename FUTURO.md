@@ -288,21 +288,29 @@ conocidos, y que escribir el códec en Rust no evita esas patentes. Por eso:
 | libmp3lame (LAME) 3.100 | LGPL-2.1 | Solo en `convertidor/` (exportar a MP3 para compartir). Enlace dinámico al sistema, sin modificar | Hecho |
 | Especificaciones: RFC 9639 (FLAC), RFC 9043 (FFV1), RFC 9559 (Matroska), ISO 11172-3 (MP3) | Públicas | Referencia para lectores y escritores | Lectura |
 
-### 8.5 Fases
+### 8.5 Fases (ajustadas a la regla de formatos ajenos)
+
+Regla: el motor y la app solo leen y escriben `.mmpt2` y `.mmpt5`. Todo formato ajeno (WAV, FLAC, MP3,
+AAC, MP4, MKV, Opus, Vorbis...) vive en `convertidor/`. Lo que hoy está en `mmpt-core` y lee formatos
+ajenos (`wav.rs`, `flac.rs`) se mueve a `convertidor/` en la fase 2.
 
 1. ✅ Fase 0: plan fijado (este §8).
-2. ✅ Fase 1: contenedor v2 (`crates/mmpt-core/src/v2.rs`, pruebas en `tests/v2.rs`: ida y vuelta, tabla al inicio, añadir bloque, truncado, bytes alterados, CRC, basura; el lector también abre v1) (cabecera, bloques, tabla al final, lector que abre v1). Listo cuando pasan
-   ida y vuelta, truncado, bytes alterados y fuzzing. Fuzzing hecho con entradas deterministas; cargo-fuzz queda para más adelante.
-3. ⬜ Fase 2: módulos (`HEAD`, `TRAK`, `TAGS`, `PICT`, `THMB`, `LYRC`, `LOUD`, `SEEK`, `HASH`, `ORIG`) e
-   importación sin pérdida de WAV y FLAC a GSBI. Listo cuando el audio importado es idéntico bit a bit.
-4. ⬜ Fase 3: índice de biblioteca. Listo cuando gana a FTS5 en búsqueda y arranque en frío. Puede avanzar
-   en paralelo con la fase 2 (solo necesita `HEAD`).
-5. ⬜ Fase 4: perfiles de reproducción y lectores con pérdida (MP3, AAC, Opus, Vorbis). Listo cuando cada
-   lector coincide con ffmpeg como oráculo y cada modo se mide en batería.
-6. ⬜ Fase 5: vídeo `.mmpt5` (ciclo I/P/B medido, modo sin pérdida para grabaciones propias, lectores de
-   MP4 y MKV). Listo cuando la ida y vuelta de vídeo completo está medida.
-7. ⬜ Fase 6: compartir y migrar (exportar a FLAC; Stone, Stone Video, Grabadora y Archivos pasan al motor
-   nuevo y se retira MPT4).
+2. ✅ Fase 1: contenedor v2 (`crates/mmpt-core/src/v2.rs`). Listo cuando pasan ida y vuelta, truncado,
+   bytes alterados y fuzzing. El fuzzing es con entradas deterministas; cargo-fuzz queda para más adelante.
+3. ⬜ Fase 2: módulos del motor (`HEAD`, `TRAK`, `TAGS`, `PICT`, `THMB`, `LYRC`, `LOUD`, `SEEK`, `HASH`,
+   `ORIG`) en `mmpt-core`. Importación WAV y FLAC en `convertidor/` (hoy hay un lector de cada uno en
+   `mmpt-core`, a retirar). Listo cuando el audio importado es idéntico bit a bit a la fuente.
+4. ⬜ Fase 3: índice de biblioteca (FST) en `mmpt-core`, medido contra FTS5. Solo necesita `HEAD`, así que
+   puede avanzar en paralelo con la fase 2.
+5. ⬜ Fase 4: perfiles de reproducción (Ahorro, Balanceado, Cine, Dormilón, Deportes) en el motor, que
+   actúan al reproducir. Lectores con pérdida (MP3, AAC, Opus, Vorbis) en `convertidor/`, cada uno
+   comprobado contra ffmpeg como oráculo. Listo cuando cada lector coincide con ffmpeg y cada modo se mide
+   en batería.
+6. ⬜ Fase 5: vídeo `.mmpt5` en el motor (ciclo I/P/B medido, modo sin pérdida para grabaciones propias).
+   Lectores de MP4 y MKV en `convertidor/`. Listo cuando la ida y vuelta de vídeo completo está medida.
+7. ⬜ Fase 6: compartir y migrar. Exportación desde `convertidor/` (MP3 hecho; MP4 pendiente; FLAC si se
+   pide). Stone, Stone Video, Grabadora y Archivos pasan al motor nuevo y se retira MPT4. Esta fase toca
+   otros repositorios.
 
 ### 8.6 Convertidor (solo para compartir)
 

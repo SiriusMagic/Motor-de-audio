@@ -1,17 +1,19 @@
-//! convertidor: exporta una pista de audio de un contenedor MMPT a MP3.
+//! convertidor: traduce entre formatos ajenos y MMPT.
 //!
-//! Solo para compartir: el motor nunca guarda MP3. Usa LAME (libmp3lame, LGPL-2.1)
-//! a través de `lame-sys`. Las licencias están en `LICENCIAS.md`.
+//! Único lugar donde viven formatos ajenos (AAC, MP4, MP3...). El motor y la app solo
+//! leen y escriben `.mmpt2` y `.mmpt5`.
 //!
-//! Uso: `convertidor <entrada.mmpt> <salida.mp3> [kbps]`
+//! Uso:
+//!   convertidor aac <entrada.m4a|mp4> <salida.mmpt2>   importa AAC a MMPT (sin pérdida desde el PCM)
+//!   convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps] exporta para compartir
 
-use std::{env, fs, process};
-
+mod aac;
 mod lame;
+mod mmpt;
 
-use lame as ffi;
-use mmpt_core::container::{Container, KIND_AUDIO};
-use mmpt_core::gosbi::Pcm;
+use std::{env, fs, path::Path, process};
+
+use mmpt::{pcm_from_mmpt, write_mmpt2};
 
 fn main() {
     if let Err(e) = run() {
@@ -22,117 +24,30 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    if args.len() < 3 || args.len() > 4 {
-        return Err("uso: convertidor <entrada.mmpt> <salida.mp3> [kbps]".into());
-    }
-    let kbps: i32 = match args.get(3) {
-        Some(s) => s.parse().map_err(|_| "kbps no válido".to_string())?,
-        None => 192,
-    };
-    let data = fs::read(&args[1]).map_err(|e| format!("leer entrada: {e}"))?;
-    let container = Container::open(&data).map_err(|e| format!("contenedor: {e:?}"))?;
-    let index = container
-        .tracks()
-        .iter()
-        .position(|t| t.kind == KIND_AUDIO)
-        .ok_or("el contenedor no tiene pista de audio")?;
-    let pcm = container
-        .decode_audio(index)
-        .map_err(|e| format!("decodificar: {e:?}"))?;
-    let mp3 = encode_mp3(&pcm, kbps)?;
-    fs::write(&args[2], mp3).map_err(|e| format!("escribir salida: {e}"))?;
-    Ok(())
-}
-
-/// Reduce una muestra de 16 o 24 bits a 16 bits con signo.
-fn to_i16(sample: i32, bits: u8) -> i16 {
-    let shifted = if bits > 16 { sample >> (bits - 16) } else { sample };
-    shifted.clamp(i16::MIN as i32, i16::MAX as i32) as i16
-}
-
-/// Codifica PCM entrelazado a MP3 (CBR, `kbps`).
-fn encode_mp3(pcm: &Pcm, kbps: i32) -> Result<Vec<u8>, String> {
-    if !(1..=2).contains(&pcm.channels) {
-        return Err("solo se admiten mono o estéreo".into());
-    }
-    if pcm.bits != 16 && pcm.bits != 24 {
-        return Err(format!("profundidad no admitida: {} bits", pcm.bits));
-    }
-    let channels = pcm.channels as usize;
-    let mut samples: Vec<i16> = pcm.samples.iter().map(|&s| to_i16(s, pcm.bits)).collect();
-    let frames = samples.len() / channels;
-    samples.truncate(frames * channels);
-
-    let enc = Encoder::new(pcm.sample_rate, pcm.channels, kbps)?;
-    let mut out = Vec::new();
-    // Tamaño recomendado por LAME: 1,25 * muestras + 7200 bytes.
-    let chunk_frames = 1152 * 4;
-    let mut buf = vec![0u8; chunk_frames * 5 / 4 + 7200];
-    for chunk in samples.chunks(chunk_frames * channels) {
-        let n = chunk.len() / channels;
-        let written = unsafe {
-            ffi::lame_encode_buffer_interleaved(
-                enc.ptr,
-                chunk.as_ptr() as *mut i16,
-                n as i32,
-                buf.as_mut_ptr(),
-                buf.len() as i32,
-            )
-        };
-        if written < 0 {
-            return Err(format!("LAME falló al codificar ({written})"));
+    let uso = "uso: convertidor aac <entrada> <salida.mmpt2> | convertidor mp3 <entrada.mmpt> <salida.mp3> [kbps]";
+    match args.get(1).map(String::as_str) {
+        Some("aac") if args.len() == 4 => importa_aac(Path::new(&args[2]), Path::new(&args[3])),
+        Some("mp3") if args.len() == 4 || args.len() == 5 => {
+            let kbps: i32 = match args.get(4) {
+                Some(s) => s.parse().map_err(|_| "kbps no válido".to_string())?,
+                None => 192,
+            };
+            exporta_mp3(Path::new(&args[2]), Path::new(&args[3]), kbps)
         }
-        out.extend_from_slice(&buf[..written as usize]);
-    }
-    let tail = unsafe { ffi::lame_encode_flush(enc.ptr, buf.as_mut_ptr(), buf.len() as i32) };
-    if tail < 0 {
-        return Err(format!("LAME falló al cerrar ({tail})"));
-    }
-    out.extend_from_slice(&buf[..tail as usize]);
-    Ok(out)
-}
-
-/// Contexto de LAME que se libera al salir, también ante error.
-struct Encoder {
-    ptr: *mut ffi::lame_global_flags,
-}
-
-impl Encoder {
-    fn new(sample_rate: u32, channels: u8, kbps: i32) -> Result<Self, String> {
-        let ptr = unsafe { ffi::lame_init() };
-        if ptr.is_null() {
-            return Err("LAME no pudo reservar memoria".into());
-        }
-        let enc = Encoder { ptr };
-        let mode = if channels == 1 {
-            ffi::MPEG_MONO
-        } else {
-            ffi::MPEG_JOINT_STEREO
-        };
-        unsafe {
-            check(ffi::lame_set_in_samplerate(enc.ptr, sample_rate as i32), "frecuencia")?;
-            check(ffi::lame_set_num_channels(enc.ptr, channels as i32), "canales")?;
-            check(ffi::lame_set_mode(enc.ptr, mode), "modo")?;
-            check(ffi::lame_set_brate(enc.ptr, kbps), "velocidad")?;
-            check(ffi::lame_set_quality(enc.ptr, 2), "calidad")?;
-            check(ffi::lame_init_params(enc.ptr), "parámetros")?;
-        }
-        Ok(enc)
+        _ => Err(uso.into()),
     }
 }
 
-impl Drop for Encoder {
-    fn drop(&mut self) {
-        unsafe {
-            ffi::lame_close(self.ptr);
-        }
-    }
+fn importa_aac(entrada: &Path, salida: &Path) -> Result<(), String> {
+    let pcm = aac::decode_aac(entrada)?;
+    let titulo = entrada.file_stem().and_then(|s| s.to_str()).unwrap_or("sin título");
+    let bytes = write_mmpt2(&pcm, titulo, "AAC (MP4/M4A), con pérdida; decodificado a PCM de 24 bits")?;
+    fs::write(salida, bytes).map_err(|e| format!("escribir salida: {e}"))
 }
 
-fn check(code: i32, what: &str) -> Result<(), String> {
-    if code == 0 {
-        Ok(())
-    } else {
-        Err(format!("LAME no aceptó {what} ({code})"))
-    }
+fn exporta_mp3(entrada: &Path, salida: &Path, kbps: i32) -> Result<(), String> {
+    let data = fs::read(entrada).map_err(|e| format!("leer entrada: {e}"))?;
+    let pcm = pcm_from_mmpt(&data)?;
+    let mp3 = lame::encode_mp3(&pcm, kbps)?;
+    fs::write(salida, mp3).map_err(|e| format!("escribir salida: {e}"))
 }

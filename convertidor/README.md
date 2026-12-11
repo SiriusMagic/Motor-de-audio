@@ -1,11 +1,13 @@
 # convertidor
 
-Exporta una pista de audio de un contenedor MMPT a MP3, solo para compartir.
+Único lugar donde viven los formatos ajenos. El motor y la app solo leen y escriben `.mmpt2` y `.mmpt5`.
 
     cargo build --release
-    ./target/release/convertidor entrada.mmpt salida.mp3 [kbps]
+    ./target/release/convertidor aac entrada.m4a salida.mmpt2     # importa AAC (M4A/MP4)
+    ./target/release/convertidor mp3 entrada.mmpt2 salida.mp3 [kbps]   # exporta a MP3 para compartir
 
-Requiere la biblioteca `libmp3lame` del sistema (`libmp3lame0` en Debian/Ubuntu;
-`libmp3lame-dev` no hace falta, porque el enlace se pide por nombre de archivo).
+Requiere `libmp3lame0` del sistema para exportar MP3 (`apt install libmp3lame0`).
+La decodificación AAC no necesita bibliotecas del sistema: va dentro del binario (Symphonia, MPL-2.0).
 
-Pruebas: `cargo test`. Las licencias están en `LICENCIAS.md`.
+Pruebas: `cargo test`. Usan `ffmpeg` y `ffprobe` solo como oráculo; sin ellos, esas comprobaciones se omiten.
+Las licencias están en `LICENCIAS.md`.
