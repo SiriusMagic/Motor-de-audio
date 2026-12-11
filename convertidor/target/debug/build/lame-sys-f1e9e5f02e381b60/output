@@ -1,0 +1,739 @@
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/bitstream.o" "-c" "lame-3.99.5/libmp3lame/bitstream.c"
+cargo:warning=lame-3.99.5/libmp3lame/bitstream.c: In function 'do_gain_analysis':
+cargo:warning=lame-3.99.5/libmp3lame/bitstream.c:992:24: warning: unused variable 'rov' [-Wunused-variable]
+cargo:warning=  992 |     RpgResult_t *const rov = &gfc->ov_rpg;
+cargo:warning=      |                        ^~~
+cargo:warning=lame-3.99.5/libmp3lame/bitstream.c:991:32: warning: unused variable 'rsv' [-Wunused-variable]
+cargo:warning=  991 |     RpgStateVar_t const *const rsv = &gfc->sv_rpg;
+cargo:warning=      |                                ^~~
+cargo:warning=lame-3.99.5/libmp3lame/bitstream.c:990:34: warning: unused variable 'cfg' [-Wunused-variable]
+cargo:warning=  990 |     SessionConfig_t const *const cfg = &gfc->cfg;
+cargo:warning=      |                                  ^~~
+cargo:warning=lame-3.99.5/libmp3lame/bitstream.c:988:60: warning: unused parameter 'buffer' [-Wunused-parameter]
+cargo:warning=  988 | do_gain_analysis(lame_internal_flags * gfc, unsigned char* buffer, int minimum)
+cargo:warning=      |                                             ~~~~~~~~~~~~~~~^~~~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/encoder.o" "-c" "lame-3.99.5/libmp3lame/encoder.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/fft.o" "-c" "lame-3.99.5/libmp3lame/fft.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/gain_analysis.o" "-c" "lame-3.99.5/libmp3lame/gain_analysis.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/id3tag.o" "-c" "lame-3.99.5/libmp3lame/id3tag.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/lame.o" "-c" "lame-3.99.5/libmp3lame/lame.c"
+cargo:warning=In file included from lame-3.99.5/libmp3lame/lame.c:35:
+cargo:warning=lame-3.99.5/libmp3lame/lame.c: In function 'lame_init_params':
+cargo:warning=lame-3.99.5/libmp3lame/machine.h:168:12: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=  168 | (fabs(a) > fabs(b)) \
+cargo:warning=      |            ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c:628:13: note: in expansion of macro 'EQ'
+cargo:warning=  628 |         if (EQ(gfp->compression_ratio, 0))
+cargo:warning=      |             ^~
+cargo:warning=lame-3.99.5/libmp3lame/machine.h:170:23: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=  170 |  : (fabs((a)-(b)) <= (fabs(b) * 1e-6f)))
+cargo:warning=      |                       ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c:628:13: note: in expansion of macro 'EQ'
+cargo:warning=  628 |         if (EQ(gfp->compression_ratio, 0))
+cargo:warning=      |             ^~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c: In function 'save_gain_values':
+cargo:warning=lame-3.99.5/libmp3lame/machine.h:168:12: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=  168 | (fabs(a) > fabs(b)) \
+cargo:warning=      |            ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/machine.h:175:20: note: in expansion of macro 'EQ'
+cargo:warning=  175 | #define NEQ(a,b) (!EQ(a,b))
+cargo:warning=      |                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c:1596:13: note: in expansion of macro 'NEQ'
+cargo:warning= 1596 |         if (NEQ(RadioGain, GAIN_NOT_ENOUGH_SAMPLES)) {
+cargo:warning=      |             ^~~
+cargo:warning=lame-3.99.5/libmp3lame/machine.h:170:23: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=  170 |  : (fabs((a)-(b)) <= (fabs(b) * 1e-6f)))
+cargo:warning=      |                       ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/machine.h:175:20: note: in expansion of macro 'EQ'
+cargo:warning=  175 | #define NEQ(a,b) (!EQ(a,b))
+cargo:warning=      |                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c:1596:13: note: in expansion of macro 'NEQ'
+cargo:warning= 1596 |         if (NEQ(RadioGain, GAIN_NOT_ENOUGH_SAMPLES)) {
+cargo:warning=      |             ^~~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c: In function 'lame_init_qval':
+cargo:warning=lame-3.99.5/libmp3lame/lame.c:379:22: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  379 |         gfp->quality = 7;
+cargo:warning=      |         ~~~~~~~~~~~~~^~~
+cargo:warning=lame-3.99.5/libmp3lame/lame.c:381:5: note: here
+cargo:warning=  381 |     case 7:            /* use psymodel (for short block and m/s switching), but no noise shapping */
+cargo:warning=      |     ^~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/mpglib_interface.o" "-c" "lame-3.99.5/libmp3lame/mpglib_interface.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/newmdct.o" "-c" "lame-3.99.5/libmp3lame/newmdct.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/presets.o" "-c" "lame-3.99.5/libmp3lame/presets.c"
+cargo:warning=lame-3.99.5/libmp3lame/presets.c: In function 'apply_vbr_preset':
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:36:16: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=   36 |     else if (!(fabs(lame_get_##opt(gfp) - def) > 0)) \
+cargo:warning=      |                ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:170:5: note: in expansion of macro 'SET_OPTION'
+cargo:warning=  170 |     SET_OPTION(quant_comp, set->quant_comp, -1);
+cargo:warning=      |     ^~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:36:16: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=   36 |     else if (!(fabs(lame_get_##opt(gfp) - def) > 0)) \
+cargo:warning=      |                ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:171:5: note: in expansion of macro 'SET_OPTION'
+cargo:warning=  171 |     SET_OPTION(quant_comp_short, set->quant_comp_s, -1);
+cargo:warning=      |     ^~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c: In function 'apply_abr_preset':
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:36:16: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=   36 |     else if (!(fabs(lame_get_##opt(gfp) - def) > 0)) \
+cargo:warning=      |                ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:280:5: note: in expansion of macro 'SET_OPTION'
+cargo:warning=  280 |     SET_OPTION(quant_comp, abr_switch_map[r].quant_comp, -1);
+cargo:warning=      |     ^~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:36:16: warning: using floating-point absolute value function 'fabs' when argument is of integer type 'int' [-Wabsolute-value]
+cargo:warning=   36 |     else if (!(fabs(lame_get_##opt(gfp) - def) > 0)) \
+cargo:warning=      |                ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/presets.c:281:5: note: in expansion of macro 'SET_OPTION'
+cargo:warning=  281 |     SET_OPTION(quant_comp_short, abr_switch_map[r].quant_comp_s, -1);
+cargo:warning=      |     ^~~~~~~~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/psymodel.o" "-c" "lame-3.99.5/libmp3lame/psymodel.c"
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:1403:25: warning: argument 8 of type 'FLOAT[4]' {aka 'float[4]'} with mismatched bound [-Warray-parameter=]
+cargo:warning= 1403 |                   FLOAT energy[4], int blocktype_d[2])
+cargo:warning=      |                   ~~~~~~^~~~~~~~~
+cargo:warning=In file included from lame-3.99.5/libmp3lame/psymodel.c:151:
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.h:36:62: note: previously declared as 'FLOAT[2]' {aka 'float[2]'}
+cargo:warning=   36 |                           FLOAT pe[2], FLOAT pe_MS[2], FLOAT ener[2], int blocktype_d[2]);
+cargo:warning=      |                                                        ~~~~~~^~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c: In function 'L3psycho_anal_vbr':
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:1443:5: warning: 'vbrpsy_attack_detection' accessing 16 bytes in a region of size 8 [-Wstringop-overflow=]
+cargo:warning= 1443 |     vbrpsy_attack_detection(gfc, buffer, gr_out, masking_ratio, masking_MS_ratio, energy,
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning= 1444 |                             sub_short_factor, ns_attacks, uselongblock);
+cargo:warning=      |                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:1443:5: note: referencing argument 6 of type 'FLOAT[4]' {aka 'float[4]'}
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:1443:5: note: referencing argument 7 of type 'FLOAT[4][3]' {aka 'float[4][3]'}
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:1443:5: note: referencing argument 8 of type 'int[4][4]'
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:1443:5: note: referencing argument 9 of type 'int[2]'
+cargo:warning=lame-3.99.5/libmp3lame/psymodel.c:760:1: note: in a call to function 'vbrpsy_attack_detection'
+cargo:warning=  760 | vbrpsy_attack_detection(lame_internal_flags * gfc, const sample_t * const buffer[2], int gr_out,
+cargo:warning=      | ^~~~~~~~~~~~~~~~~~~~~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/quantize_pvt.o" "-c" "lame-3.99.5/libmp3lame/quantize_pvt.c"
+cargo:warning=lame-3.99.5/libmp3lame/quantize_pvt.c:429:46: warning: argument 2 of type 'const FLOAT[][2]' {aka 'const float[][2]'} with mismatched bound [-Warray-parameter=]
+cargo:warning=  429 | on_pe(lame_internal_flags * gfc, const FLOAT pe[][2], int targ_bits[2], int mean_bits, int gr, int cbr)
+cargo:warning=      |                                  ~~~~~~~~~~~~^~~~~~~
+cargo:warning=In file included from lame-3.99.5/libmp3lame/quantize_pvt.c:35:
+cargo:warning=lame-3.99.5/libmp3lame/quantize_pvt.h:84:54: note: previously declared as 'const FLOAT[2][2]' {aka 'const float[2][2]'}
+cargo:warning=   84 | int     on_pe(lame_internal_flags * gfc, const FLOAT pe[2][2],
+cargo:warning=      |                                          ~~~~~~~~~~~~^~~~~~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/quantize.o" "-c" "lame-3.99.5/libmp3lame/quantize.c"
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c: In function 'VBR_new_iteration_loop':
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1734:28: warning: variable 'fullframebits' set but not used [-Wunused-but-set-variable]
+cargo:warning= 1734 |         int     mean_bits, fullframebits;
+cargo:warning=      |                            ^~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c: In function 'quant_compare':
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:626:25: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  626 |         calc->max_noise = get_klemm_noise(distort, gi);
+cargo:warning=      |         ~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:628:5: note: here
+cargo:warning=  628 |     case 1:
+cargo:warning=      |     ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c: In function 'VBR_old_iteration_loop':
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1508:22: warning: 'VBR_old_prepare' accessing 64 bytes in a region of size 60 [-Wstringop-overflow=]
+cargo:warning= 1508 |     analog_silence = VBR_old_prepare(gfc, pe, ms_ener_ratio, ratio,
+cargo:warning=      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning= 1509 |                                      l3_xmin, frameBits, min_bits, max_bits, bands);
+cargo:warning=      |                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1508:22: note: referencing argument 6 of type 'int[16]'
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1508:22: note: referencing argument 7 of type 'int[2][2]'
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1508:22: note: referencing argument 8 of type 'int[2][2]'
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1508:22: note: referencing argument 9 of type 'int[2][2]'
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1390:1: note: in a call to function 'VBR_old_prepare'
+cargo:warning= 1390 | VBR_old_prepare(lame_internal_flags * gfc,
+cargo:warning=      | ^~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c: In function 'VBR_new_iteration_loop':
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1668:22: warning: 'VBR_new_prepare' accessing 64 bytes in a region of size 60 [-Wstringop-overflow=]
+cargo:warning= 1668 |     analog_silence = VBR_new_prepare(gfc, pe, ratio, l3_xmin, frameBits, max_bits, &pad);
+cargo:warning=      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1668:22: note: referencing argument 5 of type 'int[16]'
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1668:22: note: referencing argument 6 of type 'int[2][2]'
+cargo:warning=lame-3.99.5/libmp3lame/quantize.c:1583:1: note: in a call to function 'VBR_new_prepare'
+cargo:warning= 1583 | VBR_new_prepare(lame_internal_flags * gfc,
+cargo:warning=      | ^~~~~~~~~~~~~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/reservoir.o" "-c" "lame-3.99.5/libmp3lame/reservoir.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/set_get.o" "-c" "lame-3.99.5/libmp3lame/set_get.c"
+cargo:warning=lame-3.99.5/libmp3lame/set_get.c: In function 'lame_set_decode_on_the_fly':
+cargo:warning=lame-3.99.5/libmp3lame/set_get.c:527:57: warning: unused parameter 'decode_on_the_fly' [-Wunused-parameter]
+cargo:warning=  527 | lame_set_decode_on_the_fly(lame_global_flags * gfp, int decode_on_the_fly)
+cargo:warning=      |                                                     ~~~~^~~~~~~~~~~~~~~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/tables.o" "-c" "lame-3.99.5/libmp3lame/tables.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/takehiro.o" "-c" "lame-3.99.5/libmp3lame/takehiro.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/util.o" "-c" "lame-3.99.5/libmp3lame/util.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/vbrquantize.o" "-c" "lame-3.99.5/libmp3lame/vbrquantize.c"
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c: In function 'calc_sfb_noise_x34':
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:249:22: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  249 |         case 3: x[2] = sfpow34 * xr34[2];
+cargo:warning=      |                 ~~~~~^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:250:9: note: here
+cargo:warning=  250 |         case 2: x[1] = sfpow34 * xr34[1];
+cargo:warning=      |         ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:250:22: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  250 |         case 2: x[1] = sfpow34 * xr34[1];
+cargo:warning=      |                 ~~~~~^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:251:9: note: here
+cargo:warning=  251 |         case 1: x[0] = sfpow34 * xr34[0];
+cargo:warning=      |         ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:258:22: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  258 |         case 3: x[2] = fabsf(xr[2]) - sfpow * pow43[l3[2]];
+cargo:warning=      |                 ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:259:9: note: here
+cargo:warning=  259 |         case 2: x[1] = fabsf(xr[1]) - sfpow * pow43[l3[1]];
+cargo:warning=      |         ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:259:22: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  259 |         case 2: x[1] = fabsf(xr[1]) - sfpow * pow43[l3[1]];
+cargo:warning=      |                 ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:260:9: note: here
+cargo:warning=  260 |         case 1: x[0] = fabsf(xr[0]) - sfpow * pow43[l3[0]];
+cargo:warning=      |         ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c: In function 'vec_max_c':
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:138:16: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  138 |     case 3: if (xfsf < xr34[2]) xfsf = xr34[2];
+cargo:warning=      |                ^
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:139:5: note: here
+cargo:warning=  139 |     case 2: if (xfsf < xr34[1]) xfsf = xr34[1];
+cargo:warning=      |     ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:139:16: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  139 |     case 2: if (xfsf < xr34[1]) xfsf = xr34[1];
+cargo:warning=      |                ^
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:140:5: note: here
+cargo:warning=  140 |     case 1: if (xfsf < xr34[0]) xfsf = xr34[0];
+cargo:warning=      |     ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c: In function 'quantize_x34':
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:548:26: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  548 |             case 3: x[2] = sfpow34 * xr34_orig[2];
+cargo:warning=      |                     ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:549:13: note: here
+cargo:warning=  549 |             case 2: x[1] = sfpow34 * xr34_orig[1];
+cargo:warning=      |             ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:549:26: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  549 |             case 2: x[1] = sfpow34 * xr34_orig[1];
+cargo:warning=      |                     ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:550:13: note: here
+cargo:warning=  550 |             case 1: x[0] = sfpow34 * xr34_orig[0];
+cargo:warning=      |             ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:556:27: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  556 |             case 3: l3[2] = tmp_l3[2];
+cargo:warning=      |                     ~~~~~~^~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:557:13: note: here
+cargo:warning=  557 |             case 2: l3[1] = tmp_l3[1];
+cargo:warning=      |             ^~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:557:27: warning: this statement may fall through [-Wimplicit-fallthrough=]
+cargo:warning=  557 |             case 2: l3[1] = tmp_l3[1];
+cargo:warning=      |                     ~~~~~~^~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/vbrquantize.c:558:13: note: here
+cargo:warning=  558 |             case 1: l3[0] = tmp_l3[0];
+cargo:warning=      |             ^~~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/VbrTag.o" "-c" "lame-3.99.5/libmp3lame/VbrTag.c"
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c: In function 'setLameTagFrameHeader':
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:263:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  263 |     SHIFT_IN_BITS_VALUE(buffer[0], 8u, 0xffu);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:265:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  265 |     SHIFT_IN_BITS_VALUE(buffer[1], 3u, 7);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:266:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  266 |     SHIFT_IN_BITS_VALUE(buffer[1], 1u, (cfg->samplerate_out < 16000) ? 0 : 1);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:267:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  267 |     SHIFT_IN_BITS_VALUE(buffer[1], 1u, cfg->version);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:268:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  268 |     SHIFT_IN_BITS_VALUE(buffer[1], 2u, 4 - 3);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:269:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  269 |     SHIFT_IN_BITS_VALUE(buffer[1], 1u, (!cfg->error_protection) ? 1 : 0);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:271:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  271 |     SHIFT_IN_BITS_VALUE(buffer[2], 4u, eov->bitrate_index);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:272:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  272 |     SHIFT_IN_BITS_VALUE(buffer[2], 2u, cfg->samplerate_index);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:273:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  273 |     SHIFT_IN_BITS_VALUE(buffer[2], 1u, 0);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:274:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  274 |     SHIFT_IN_BITS_VALUE(buffer[2], 1u, cfg->extension);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:276:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  276 |     SHIFT_IN_BITS_VALUE(buffer[3], 2u, cfg->mode);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:277:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  277 |     SHIFT_IN_BITS_VALUE(buffer[3], 2u, eov->mode_ext);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:278:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  278 |     SHIFT_IN_BITS_VALUE(buffer[3], 1u, cfg->copyright);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:279:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  279 |     SHIFT_IN_BITS_VALUE(buffer[3], 1u, cfg->original);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:254:68: warning: left shift of negative value [-Wshift-negative-value]
+cargo:warning=  254 | #define SHIFT_IN_BITS_VALUE(x,n,v) ( x = (x << (n)) | ( (v) & ~(-1 << (n)) ) )
+cargo:warning=      |                                                                    ^~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:280:5: note: in expansion of macro 'SHIFT_IN_BITS_VALUE'
+cargo:warning=  280 |     SHIFT_IN_BITS_VALUE(buffer[3], 2u, cfg->emphasis);
+cargo:warning=      |     ^~~~~~~~~~~~~~~~~~~
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c: In function 'GetVbrTag':
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.c:430:27: warning: the comparison will always evaluate as 'true' for the address of 'toc' will never be NULL [-Waddress]
+cargo:warning=  430 |         if (pTagData->toc != NULL) {
+cargo:warning=      |                           ^~
+cargo:warning=In file included from lame-3.99.5/libmp3lame/VbrTag.c:34:
+cargo:warning=lame-3.99.5/libmp3lame/VbrTag.h:66:19: note: 'toc' declared here
+cargo:warning=   66 |     unsigned char toc[NUMTOCENTRIES]; /* may be NULL if toc not desired */
+cargo:warning=      |                   ^~~
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+OPT_LEVEL = Some("0")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CC_x86_64-unknown-linux-gnu = None
+CC_x86_64_unknown_linux_gnu = None
+HOST_CC = None
+CC = None
+HOST = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+CFLAGS_x86_64-unknown-linux-gnu = None
+CFLAGS_x86_64_unknown_linux_gnu = None
+HOST_CFLAGS = None
+CFLAGS = None
+DEBUG = Some("true")
+running: "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-m64" "-I" "lame-3.99.5/include" "-I" "lame-3.99.5/libmp3lame" "-I" "lame-config/linux/x64" "-DHAVE_CONFIG_H" "-DPIC" "-Wall" "-Wextra" "-o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/version.o" "-c" "lame-3.99.5/libmp3lame/version.c"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+HOST = Some("x86_64-unknown-linux-gnu")
+AR_x86_64-unknown-linux-gnu = None
+AR_x86_64_unknown_linux_gnu = None
+HOST_AR = None
+AR = None
+TARGET = Some("x86_64-unknown-linux-gnu")
+TARGET = Some("x86_64-unknown-linux-gnu")
+running: "ar" "crs" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/libmp3lame.a" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/bitstream.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/encoder.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/fft.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/gain_analysis.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/id3tag.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/lame.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/mpglib_interface.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/newmdct.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/presets.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/psymodel.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/quantize_pvt.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/quantize.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/reservoir.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/set_get.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/tables.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/takehiro.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/util.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/vbrquantize.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/VbrTag.o" "/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out/lame-3.99.5/libmp3lame/version.o"
+exit status: 0
+TARGET = Some("x86_64-unknown-linux-gnu")
+cargo:rustc-link-lib=static=mp3lame
+cargo:rustc-link-search=native=/home/user/motor-de-audio/convertidor/target/debug/build/lame-sys-f1e9e5f02e381b60/out

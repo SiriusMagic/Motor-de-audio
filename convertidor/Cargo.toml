@@ -1,0 +1,10 @@
+[package]
+name = "convertidor"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+mmpt-core = { path = "../crates/mmpt-core" }

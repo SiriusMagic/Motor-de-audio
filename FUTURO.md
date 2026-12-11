@@ -284,6 +284,7 @@ conocidos, y que escribir el códec en Rust no evita esas patentes. Por eso:
 |---|---|---|---|
 | `mmpt-core` | — | Núcleo | Sin dependencias |
 | ffmpeg / ffprobe | LGPL con partes GPL | Oráculo de pruebas, no se enlaza ni se ejecuta en la app | Permitido solo en pruebas |
+| libmp3lame (LAME) 3.100 | LGPL-2.1 | Solo en `convertidor/` (exportar a MP3 para compartir). Enlace dinámico al sistema, sin modificar | Hecho |
 | Especificaciones: RFC 9639 (FLAC), RFC 9043 (FFV1), RFC 9559 (Matroska), ISO 11172-3 (MP3) | Públicas | Referencia para lectores y escritores | Lectura |
 
 ### 8.5 Fases
@@ -301,3 +302,9 @@ conocidos, y que escribir el códec en Rust no evita esas patentes. Por eso:
    MP4 y MKV). Listo cuando la ida y vuelta de vídeo completo está medida.
 7. ⬜ Fase 6: compartir y migrar (exportar a FLAC; Stone, Stone Video, Grabadora y Archivos pasan al motor
    nuevo y se retira MPT4).
+
+### 8.6 Convertidor (solo para compartir)
+
+- ✅ `convertidor/`: `.mmpt` → MP3 con LAME del sistema (CBR). Crate aparte, fuera del workspace; `mmpt-core` no cambia.
+- ⬜ MP4 para compartir (pendiente de decisión de códec de audio; ver `convertidor/LICENCIAS.md`).
+- Licencias y avisos: `convertidor/LICENCIAS.md` y `convertidor/THIRD_PARTY/`.
