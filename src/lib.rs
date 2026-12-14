@@ -7,6 +7,7 @@
 //! Diseñado para streaming de alta calidad, baja latencia y búsqueda local ultra-rápida.
 
 pub mod format;
+pub mod gosbi;
 pub mod codec;
 pub mod audio;
 pub mod streaming;
